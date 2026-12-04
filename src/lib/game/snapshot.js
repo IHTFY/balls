@@ -82,32 +82,20 @@ export function resumeBoard(s, spec) {
 	/** @type {HistoryEntry[]} */
 	const history = s.history;
 	if (history.reduce((sum, h) => sum + h.count, 0) !== s.moves) return null;
-	// Undo leaves uncovered what an undone move uncovered, so a ball may have come into view
-	// sooner than the history alone shows; the save's own covers say which.
-	const seenInSave = new Set(
-		s.tubes
-			.flat()
-			.filter((/** @type {Ball} */ b) => !b.hidden)
-			.map((/** @type {Ball} */ b) => b.id)
-	);
 	const start = dealCovers(s.start, !!spec.mystery);
 	/** @type {Ball[][]} */
 	let board = [...start, ...Array.from({ length: s.tubesAdded }, () => [])];
 	for (const { from, to, count } of history) {
 		const colors = board.map((tube) => tube.map((b) => b.color));
 		// Play lifts one ball, or the matching balls in view on top as far as they fit, and
-		// never out of a finished tube. A covered ball counts as a color of its own.
-		const run = (/** @type {(b: Ball) => boolean} */ seen) =>
-			topRun(board[from].map((b) => (seen(b) ? b.color : -1 - b.id)));
-		const room = s.capacity - board[to].length;
+		// never out of a finished tube. A covered ball counts as a color of its own. A save
+		// can still mark a lifted ball covered (a damaged flag, or undo of an earlier move), so
+		// at most the matching run that fits is lifted, and the replay uncovers what it lifts.
 		const least = Math.min(
-			run((b) => !b.hidden),
-			room
+			topRun(board[from].map((b) => (b.hidden ? -1 - b.id : b.color))),
+			s.capacity - board[to].length
 		);
-		const most = Math.min(
-			run((b) => !b.hidden || seenInSave.has(b.id)),
-			room
-		);
+		const most = Math.min(topRun(colors[from]), s.capacity - board[to].length);
 		if (
 			!canMove(colors, from, to, s.capacity) ||
 			isTubeComplete(colors[from], s.capacity) ||
