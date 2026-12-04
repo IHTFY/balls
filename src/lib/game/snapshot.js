@@ -82,32 +82,21 @@ export function resumeBoard(s, spec) {
 	/** @type {HistoryEntry[]} */
 	const history = s.history;
 	if (history.reduce((sum, h) => sum + h.count, 0) !== s.moves) return null;
-	// Undo leaves uncovered what an undone move uncovered, so a ball may have come into view
-	// sooner than the history alone shows; the save's own covers say which.
-	const seenInSave = new Set(
-		s.tubes
-			.flat()
-			.filter((/** @type {Ball} */ b) => !b.hidden)
-			.map((/** @type {Ball} */ b) => b.id)
-	);
 	const start = dealCovers(s.start, !!spec.mystery);
 	/** @type {Ball[][]} */
 	let board = [...start, ...Array.from({ length: s.tubesAdded }, () => [])];
 	for (const { from, to, count } of history) {
 		const colors = board.map((tube) => tube.map((b) => b.color));
 		// Play lifts one ball, or the matching balls in view on top as far as they fit, and
-		// never out of a finished tube. A covered ball counts as a color of its own.
-		const run = (/** @type {(b: Ball) => boolean} */ seen) =>
-			topRun(board[from].map((b) => (seen(b) ? b.color : -1 - b.id)));
-		const room = s.capacity - board[to].length;
+		// never out of a finished tube. A covered ball counts as a color of its own. After an
+		// undo, balls may be in view that the replay still covers, and the save's own cover
+		// flags can't be trusted to say which (a damaged flag), so up to the matching run that
+		// fits may be lifted. Without an undo the replay alone says what is in view.
 		const least = Math.min(
-			run((b) => !b.hidden),
-			room
+			topRun(board[from].map((b) => (b.hidden ? -1 - b.id : b.color))),
+			s.capacity - board[to].length
 		);
-		const most = Math.min(
-			run((b) => !b.hidden || seenInSave.has(b.id)),
-			room
-		);
+		const most = s.undos ? Math.min(topRun(colors[from]), s.capacity - board[to].length) : least;
 		if (
 			!canMove(colors, from, to, s.capacity) ||
 			isTubeComplete(colors[from], s.capacity) ||
@@ -122,6 +111,8 @@ export function resumeBoard(s, spec) {
 	}
 	const key = (/** @type {Ball[]} */ tube) => tube.map((b) => `${b.id}:${b.color}`).join();
 	if (!board.every((tube, i) => key(tube) === key(s.tubes[i]))) return null;
+	// Without an undo the replay's covers are the board's.
+	if (!s.undos) return { start, tubes: board };
 	// Covered balls only ever sit under other covered balls, and undo uncovers them from the
 	// top down, so a tube keeps the replay's covers up to the highest one the save also covers.
 	return {
