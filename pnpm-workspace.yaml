@@ -1,9 +1,6 @@
 overrides:
+  cross-spawn: 7.1.2
   minimatch: 11.0.9
 auditConfig:
   ignoreGhsas:
     - GHSA-gcqx-w48m-w2h4
-    # cross-spawn: command and argument injection only on Windows; it runs here
-    # only inside eslint, on Linux, with no untrusted arguments.
-    - GHSA-ghv9-86vm-4v8m
-    - GHSA-m6qr-m48x-3xhh
