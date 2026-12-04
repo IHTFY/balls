@@ -109,7 +109,14 @@ function levelSave(level, board) {
 	const used = new Set(board.flat().map(([color]) => color));
 	const tubes = [...board];
 	for (let color = 0; color < spec.colors; color++)
-		if (!used.has(color)) tubes.push(Array.from({ length: spec.capacity }, () => [color, false]));
+		if (!used.has(color))
+			tubes.push(
+				// Covered below the top on a Mystery level, as the game deals them.
+				Array.from({ length: spec.capacity }, (_, i) => [
+					color,
+					!!spec.mystery && i < spec.capacity - 1
+				])
+			);
 	while (tubes.length < spec.colors + spec.empty) tubes.push([]);
 	let id = 0;
 	const start = tubes.map((tube) => tube.map(([color, hidden]) => ({ id: id++, color, hidden })));
@@ -424,11 +431,14 @@ test('finishing a tube reveals the hidden balls inside it', async ({ page }) => 
 	});
 	await page.getByRole('button', { name: /Level 18/ }).click();
 	await waitForBoard(page);
-	await expect(page.locator('.ball.hidden')).toHaveCount(5);
+	const hidden = page.locator(
+		':is([data-in="0"], [data-in="1"], [data-in="2"]).ball-slot .ball.hidden'
+	);
+	await expect(hidden).toHaveCount(5);
 	await tap(page, 0);
 	await tap(page, 1);
 	// The uncovered ball in tube 1 and both hidden balls in the finished tube 2.
-	await expect(page.locator('.ball.hidden')).toHaveCount(2);
+	await expect(hidden).toHaveCount(2);
 	expect((await readBoard(page)).tubes[1]).toEqual([0, 0, 0, 0]);
 });
 
@@ -652,16 +662,16 @@ test('only-move drop ignores an empty tube a one-color tube has no reason to use
 
 test('with auto-finish on, the game plays out the matching moves left', async ({ page }) => {
 	await open(page, {
-		unlocked: 18,
+		unlocked: 17,
 		settings: { music: false, autoFinish: true },
-		saved: openSave(18, [[0, 1], [1, 1, 1], [0, 0, 0], []])
+		saved: openSave(17, [[0, 1], [1, 1, 1], [0, 0, 0], []])
 	});
-	await page.getByRole('button', { name: /Level 18/ }).click();
+	await page.getByRole('button', { name: /Level 17/ }).click();
 	await waitForBoard(page);
 	await tap(page, 0);
 	await tap(page, 3);
 	await expect(page.getByText('Only moves left')).toBeVisible();
-	await expect(results(page)).toContainText('Level 18');
+	await expect(results(page)).toContainText('Level 17');
 	await expect(results(page).getByText('Moves').locator('..')).toContainText('3');
 });
 
