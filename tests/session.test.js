@@ -507,6 +507,13 @@ test('a Mystery save keeps a stack move whose lifted balls the save still marks 
 	assert.equal(freshGame().restore(over, spec), false, 'more than the run');
 	// With no undo nothing under the top ball has been in view, so play could lift only it.
 	assert.equal(freshGame().restore(handSave(start, history, spec), spec), false, 'no undo');
+	// Nor does a damaged flag uncover a ball then, which would let play lift it and the next
+	// load refuse the save.
+	const uncovered = handSave(start, [{ from: 0, to: 2, count: 1 }], spec);
+	uncovered.tubes[1][2].hidden = false;
+	const resumed = freshGame();
+	assert.ok(resumed.restore(uncovered, spec));
+	assert.equal(resumed.tubes[1][2].hidden, true, 'a damaged flag without an undo');
 });
 
 test('a save whose history moves a ball out of a finished tube starts fresh', () => {

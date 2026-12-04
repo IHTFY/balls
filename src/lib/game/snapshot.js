@@ -111,6 +111,8 @@ export function resumeBoard(s, spec) {
 	}
 	const key = (/** @type {Ball[]} */ tube) => tube.map((b) => `${b.id}:${b.color}`).join();
 	if (!board.every((tube, i) => key(tube) === key(s.tubes[i]))) return null;
+	// Without an undo the replay's covers are the board's.
+	if (!s.undos) return { start, tubes: board };
 	// Covered balls only ever sit under other covered balls, and undo uncovers them from the
 	// top down, so a tube keeps the replay's covers up to the highest one the save also covers.
 	return {
