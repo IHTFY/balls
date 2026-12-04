@@ -308,12 +308,14 @@ export class Game {
 	}
 
 	/**
+	 * Loads a saved game unless it fails its checks or is already won, which leaves the board as
+	 * it was.
 	 * @param {any} s a saved snapshot, checked before use
 	 * @param {import('../game/generator.js').PuzzleSpec} spec the puzzle it is for
 	 */
 	restore(s, spec) {
 		const board = resumeBoard(s, spec);
-		if (!board) return false;
+		if (!board || isSolved(board.tubes.map(colorsOf), s.capacity)) return false;
 		this.start = board.start;
 		this.capacity = s.capacity;
 		this.par = s.par;
@@ -326,7 +328,6 @@ export class Game {
 		this.undos = s.undos;
 		this.hintsUsed = s.hintsUsed;
 		this.bestCombo = s.bestCombo;
-		this.won = isSolved(this.colorTubes, this.capacity);
-		return !this.won;
+		return true;
 	}
 }

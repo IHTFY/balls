@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { open, results, solveBoard, tap, waitForBoard } from './helpers.js';
+import { solve } from '../../src/lib/game/solver.js';
+import { open, readBoard, results, solveBoard, tap, waitForBoard } from './helpers.js';
 
 /** @param {import('@playwright/test').Page} page */
 const stored = (page) =>
@@ -128,6 +129,64 @@ test('resetting progress in one copy restarts another that still shows a board',
 	await waitForBoard(playing);
 	await tap(playing, 0);
 	await expect.poll(async () => (await stored(playing)).saved?.level).toBe(1);
+});
+
+test('a copy left behind on a level takes up the moves made in another', async ({ context }) => {
+	await context.addInitScript(() => {
+		let hidden = false;
+		Object.defineProperty(document, 'visibilityState', {
+			configurable: true,
+			get: () => (hidden ? 'hidden' : 'visible')
+		});
+		Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+		Object.assign(window, {
+			setHidden: (/** @type {boolean} */ value) => {
+				hidden = value;
+				document.dispatchEvent(new Event('visibilitychange'));
+			}
+		});
+	});
+	/**
+	 * @param {import('@playwright/test').Page} page
+	 * @param {boolean} hidden
+	 */
+	const setHidden = (page, hidden) =>
+		page.evaluate((value) => /** @type {any} */ (window).setHidden(value), hidden);
+	const level6 = /Level 6 ·/;
+
+	const behind = await context.newPage();
+	await open(behind, { unlocked: 6, stars: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3 } });
+	await behind.getByRole('button', { name: level6 }).click();
+	await waitForBoard(behind);
+	await expect.poll(async () => (await stored(behind)).saved?.level).toBe(6);
+	await setHidden(behind, true);
+
+	const playing = await context.newPage();
+	await playing.goto('/');
+	await playing.getByRole('button', { name: level6 }).click();
+	await waitForBoard(playing);
+	const { tubes, capacity } = await readBoard(playing);
+	for (const [from, to] of (solve(tubes, capacity).moves ?? []).slice(0, 2)) {
+		await tap(playing, from);
+		await tap(playing, to);
+	}
+	await expect.poll(async () => (await stored(playing)).saved?.game.history.length).toBe(2);
+	const board = await readBoard(playing);
+
+	// The player switches back to the first copy and stays past a tick of its clock.
+	await setHidden(playing, true);
+	await setHidden(behind, false);
+	await behind.waitForTimeout(1500);
+	expect.soft(await readBoard(behind), 'the copy shows the newer board').toEqual(board);
+	await hideAndClose(behind);
+	await hideAndClose(playing);
+
+	const later = await context.newPage();
+	await later.goto('/');
+	expect((await stored(later)).saved?.game.history).toHaveLength(2);
+	await later.getByRole('button', { name: level6 }).click();
+	await waitForBoard(later);
+	expect(await readBoard(later)).toEqual(board);
 });
 
 /** A player who has cleared a level and has not opened today's gift, so the prompt shows. */

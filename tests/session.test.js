@@ -18,8 +18,9 @@ const {
 	cancelHint,
 	addTube
 } = await import('../src/lib/state/session.svelte.js');
-const { profile, resetProfile } = await import('../src/lib/state/profile.svelte.js');
+const { persist, profile, resetProfile } = await import('../src/lib/state/profile.svelte.js');
 import { levelSeed, levelSpec } from '../src/lib/game/levels.js';
+import { STORAGE_KEY } from '../src/lib/game/profile.js';
 import { MAX_SCORE } from '../src/lib/game/scoring.js';
 import { usefulMoves } from '../src/lib/game/rules.js';
 import { solve } from '../src/lib/game/solver.js';
@@ -505,6 +506,22 @@ test('a save whose history lifts part of a run play would lift whole starts fres
 	assert.equal(lift(2), false, 'two of three with room for all');
 });
 
+test('a saved game that is already won is refused and leaves the board as it was', () => {
+	const spec = { colors: 2, capacity: 2, empty: 1 };
+	const start = [[0, 1], [1, 0], []];
+	const g = freshGame();
+	assert.ok(g.restore(handSave(start, [], spec), spec));
+	const before = JSON.stringify(g.snapshot());
+	const history = [
+		{ from: 0, to: 2, count: 1 },
+		{ from: 1, to: 0, count: 1 },
+		{ from: 2, to: 1, count: 1 }
+	];
+	assert.equal(g.restore(handSave(start, history, spec), spec), false);
+	assert.equal(JSON.stringify(g.snapshot()), before);
+	assert.equal(g.won, false);
+});
+
 test("a saved color count that does not match the board is replaced by the board's own", async () => {
 	await resumeDamagedSave({});
 	finish(solveCurrentBoard());
@@ -636,4 +653,60 @@ test('Blitz points stop at the maximum lifetime score', async (t) => {
 	tick(1);
 	assert.equal(session.blitz.over, true);
 	assert.equal(profile.score, MAX_SCORE);
+});
+
+/**
+ * Stores the profile as another open copy would after saving `saved` as its game, and tells this
+ * copy, as the browser's storage event does.
+ * @param {unknown} saved
+ */
+function otherCopySaves(saved) {
+	const theirs = { ...JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}'), saved };
+	localStorage.setItem(STORAGE_KEY, JSON.stringify(theirs));
+	window.dispatchEvent(Object.assign(new Event('storage'), { key: STORAGE_KEY }));
+}
+
+const storedGame = () => JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null').saved;
+
+test('a newer save of the level in play from another copy replaces the board here', async () => {
+	resetProfile();
+	startLevel(6);
+	await settle();
+	persist();
+	const other = freshGame();
+	assert.ok(other.restore(JSON.parse(JSON.stringify(game.snapshot())), levelSpec(6)));
+	const [from, to] = usefulMoves(other.colorTubes, other.capacity)[0];
+	other.tap(from);
+	other.tap(to);
+	other.seconds = 30;
+	otherCopySaves({ ...JSON.parse(JSON.stringify(profile.saved)), game: other.snapshot() });
+	assert.equal(JSON.stringify(game.tubes), JSON.stringify(other.tubes));
+	assert.deepEqual(game.history, other.history);
+	tick();
+	persist();
+	assert.equal(JSON.stringify(storedGame().game.tubes), JSON.stringify(other.tubes));
+	assert.equal(storedGame().game.seconds, 31, "the other copy's clock goes on here");
+	assert.equal(game.undo(), true, "undo here takes back the other copy's move");
+	assert.equal(game.moves, 0);
+});
+
+test('a save of another level from another copy is kept until this copy plays again', async () => {
+	resetProfile();
+	startLevel(6);
+	await settle();
+	persist();
+	const board = JSON.stringify(game.tubes);
+	otherCopySaves({ ...JSON.parse(JSON.stringify(profile.saved)), level: 7 });
+	assert.equal(JSON.stringify(game.tubes), board, 'the board here stays');
+	tick();
+	persist();
+	assert.equal(storedGame().level, 7, 'the clock here does not save over it');
+	const [from, to] = usefulMoves(game.colorTubes, game.capacity)[0];
+	game.tap(from);
+	game.tap(to);
+	save();
+	tick();
+	persist();
+	assert.equal(storedGame().level, 6);
+	assert.equal(storedGame().game.seconds, 2, 'the clock here saves again');
 });

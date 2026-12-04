@@ -14,7 +14,7 @@
 	import { setReducedMotion } from './lib/fx/particles.js';
 	import { activity, watchActivity } from './lib/state/activity.svelte.js';
 	import { back, nav } from './lib/state/nav.svelte.js';
-	import { persist, profile } from './lib/state/profile.svelte.js';
+	import { persist, profile, refresh } from './lib/state/profile.svelte.js';
 	import { giftReady, session } from './lib/state/session.svelte.js';
 	import Ambience from './lib/ui/Ambience.svelte';
 	import FxLayer from './lib/ui/FxLayer.svelte';
@@ -212,6 +212,8 @@
 		suspendAudio(hidden);
 		// Mobile browsers may close a backgrounded app without another event.
 		if (hidden) persist();
+		// Another copy may have saved while this one was frozen and missed its events.
+		else refresh();
 	}}
 />
 
