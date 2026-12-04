@@ -22,7 +22,11 @@ let stored = null;
  * shows cannot bring progress back.
  */
 let retired = false;
-/** Called when another open copy's saved game replaces this copy's, beyond its clock. */
+/**
+ * Called when another open copy's saved game replaces this copy's, told whether it is the same
+ * game with only its clock run on.
+ * @type {(clockOnly: boolean) => void}
+ */
 let onSavedGame = () => {};
 
 /** @param {string | null} text */
@@ -78,12 +82,13 @@ function sync() {
 	const merged = mergeProfiles(base, mine, theirs);
 	Object.assign(profile, merged);
 	stored = current;
-	if (!sameGame(merged.saved, mine.saved)) onSavedGame();
+	if (JSON.stringify(merged.saved) !== JSON.stringify(mine.saved))
+		onSavedGame(sameGame(merged.saved, mine.saved));
 }
 
 /**
  * Sets what to do when another open copy's saved game replaces this copy's.
- * @param {() => void} listener
+ * @param {(clockOnly: boolean) => void} listener told whether only the game's clock changed
  */
 export function whenSavedGameReplaced(listener) {
 	onSavedGame = listener;

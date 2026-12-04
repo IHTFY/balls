@@ -19,6 +19,7 @@ import {
 	checkAchievements,
 	earn,
 	profile,
+	refresh,
 	spend,
 	whenSavedGameReplaced
 } from './profile.svelte.js';
@@ -108,7 +109,11 @@ async function begin(mode, spec, seed, { ready, matches } = {}) {
 	session.loading = true;
 	const puzzle = await (ready ?? generate(spec, seed));
 	if (mine !== token) return;
-	if (matches && resume(matches, spec, seed)) return;
+	if (matches) {
+		// Another open copy may have saved this puzzle meanwhile, its event not yet arrived.
+		refresh();
+		if (resume(matches, spec, seed)) return;
+	}
 	game.load(puzzle.tubes, puzzle.capacity, puzzle.par, puzzle.mystery);
 	boardToken = mine;
 	session.loading = false;
@@ -200,17 +205,23 @@ export function startZen(preset, fresh = false) {
 /**
  * Another open copy's saved game replaced this copy's. When it is a save of the puzzle in play
  * here, the board here takes it up, undo history and clock included, since it is newer than
- * what this copy shows; a Zen save is the same puzzle only with the same seed. Otherwise, or
- * when the save fails its checks, this copy keeps its board and the save, and no longer saves
- * its board on its own.
+ * what this copy shows; a Zen save is the same puzzle only with the same seed. A save that only
+ * ran the clock on in the other copy moves the clock here on to match. Otherwise, or when the
+ * save fails its checks, this copy keeps its board and the save, and no longer saves its board
+ * on its own.
  */
-whenSavedGameReplaced(() => {
+whenSavedGameReplaced((clockOnly) => {
 	if (session.mode === 'blitz' || session.loading || session.result || game.won) return;
 	if (!game.start.length) return;
+	const saved = /** @type {any} */ (profile.saved);
 	const { matches, spec, seed } = puzzle();
 	const ours = (/** @type {any} */ s) =>
 		matches(s) && (session.mode !== 'zen' || s.seed === session.seed);
-	if (!resume(ours, spec, seed, false)) yielded = true;
+	if (clockOnly) {
+		const seconds = saved.game?.seconds;
+		if (!yielded && ours(saved) && Number.isInteger(seconds))
+			game.seconds = Math.max(game.seconds, seconds);
+	} else if (!resume(ours, spec, seed, false)) yielded = true;
 });
 
 export function startBlitz() {

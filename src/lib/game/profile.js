@@ -197,14 +197,31 @@ const same = (/** @type {unknown} */ a, /** @type {unknown} */ b) =>
 const kept = (base, mine, theirs) => (same(base, mine) ? theirs : mine);
 /** @type {Rule} a count both copies add to or spend from */
 const added = (base, mine, theirs) => Math.max(0, theirs + (mine - base));
-/** A saved game with its clock stopped at 0, since the clock runs on in every open copy. */
-const withoutClock = (/** @type {any} */ s) => s && { ...s, game: { ...s.game, seconds: 0 } };
+/** The field that names a saved game's puzzle within its mode. */
+const PUZZLE_FIELD = /** @type {Record<string, string>} */ ({
+	level: 'level',
+	daily: 'date',
+	zen: 'preset'
+});
+/**
+ * What makes a saved game this game at this point: its puzzle and its board, with the clock
+ * stopped at 0, since the clock runs on in every open copy. Fields a save carries for other modes
+ * are left out.
+ * @param {any} s
+ */
+const position = (s) =>
+	s && {
+		mode: s.mode,
+		puzzle: s[PUZZLE_FIELD[s.mode]],
+		seed: s.seed,
+		game: { ...s.game, seconds: 0 }
+	};
 /**
  * Whether two saved games are at the same point of the same game, whatever their clocks say.
  * @param {unknown} a
  * @param {unknown} b
  */
-export const sameGame = (a, b) => same(withoutClock(a), withoutClock(b));
+export const sameGame = (a, b) => same(position(a), position(b));
 /** @type {Rule} a saved game, where one that only ran its clock here gives way to moves made there */
 const savedGame = (base, mine, theirs) =>
 	sameGame(base, mine) && !sameGame(base, theirs) ? theirs : kept(base, mine, theirs);

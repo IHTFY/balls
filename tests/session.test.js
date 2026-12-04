@@ -830,3 +830,35 @@ test('a damaged save of the level in play from another copy is left for that cop
 	persist();
 	assert.deepEqual(storedGame(), damaged, 'neither cleared nor saved over by the clock here');
 });
+
+test('a level made here takes up a save of it whose storage event has not arrived yet', async () => {
+	resetProfile();
+	startLevel(6);
+	await settle();
+	const theirs = { ...JSON.parse(JSON.stringify(profile.saved)), game: movedCopy().snapshot() };
+	resetProfile();
+	startLevel(6);
+	const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+	localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...stored, saved: theirs }));
+	await settle();
+	assert.deepEqual(game.history, theirs.game.history);
+	persist();
+	assert.deepEqual(storedGame().game.history, theirs.game.history, 'the save is not replaced');
+});
+
+test('a save from another copy that only runs the clock on moves the clock here on', async () => {
+	resetProfile();
+	startLevel(6);
+	await settle();
+	persist();
+	const theirs = storedGame();
+	otherCopySaves({ ...theirs, game: { ...theirs.game, seconds: theirs.game.seconds + 5 } });
+	assert.equal(game.seconds, theirs.game.seconds + 5);
+	tick();
+	persist();
+	assert.equal(
+		storedGame().game.seconds,
+		theirs.game.seconds + 6,
+		'the clock here goes on from there'
+	);
+});

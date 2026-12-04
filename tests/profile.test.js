@@ -265,6 +265,26 @@ test('a saved game whose clock alone ran in one copy gives way to a move made in
 	assert.equal(mergeProfiles(base, ticked, left).saved, null);
 });
 
+test('fields a saved game carries for other modes do not count as a change to it', () => {
+	const game = { moves: 0, seconds: 10, history: [] };
+	const daily = { mode: 'daily', date: '2026-10-02', level: 6, preset: 'easy', seed: 5, game };
+	const base = profileWith((p) => (p.saved = daily));
+	// This copy's clock ran, and it saved the level it last showed in the unused field.
+	const ticked = profileWith(
+		(p) => (p.saved = { ...daily, level: 1, game: { ...game, seconds: 11 } })
+	);
+	const moved = profileWith(
+		(p) =>
+			(p.saved = { ...daily, game: { ...game, moves: 1, history: [{ from: 0, to: 1, count: 1 }] } })
+	);
+	assert.deepEqual(mergeProfiles(base, ticked, moved).saved, moved.saved);
+	// The fields that name the game still do.
+	const otherDay = profileWith((p) => (p.saved = { ...daily, date: '2026-10-03' }));
+	assert.deepEqual(mergeProfiles(base, otherDay, moved).saved, otherDay.saved);
+	const otherSeed = profileWith((p) => (p.saved = { ...daily, seed: 6 }));
+	assert.deepEqual(mergeProfiles(base, otherSeed, moved).saved, otherSeed.saved);
+});
+
 test('dates use the local calendar', () => {
 	assert.equal(dateKey(new Date(2026, 0, 5)), '2026-01-05');
 	assert.ok(isNextDay('2026-12-31', '2027-01-01'));
