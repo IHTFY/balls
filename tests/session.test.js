@@ -19,7 +19,7 @@ const {
 	addTube
 } = await import('../src/lib/state/session.svelte.js');
 const { persist, profile, resetProfile } = await import('../src/lib/state/profile.svelte.js');
-import { levelSeed, levelSpec } from '../src/lib/game/levels.js';
+import { levelSeed, levelSpec, ZEN_PRESETS } from '../src/lib/game/levels.js';
 import { STORAGE_KEY } from '../src/lib/game/profile.js';
 import { MAX_SCORE } from '../src/lib/game/scoring.js';
 import { usefulMoves } from '../src/lib/game/rules.js';
@@ -739,4 +739,94 @@ test('a save of another level from another copy is kept until this copy plays ag
 	persist();
 	assert.equal(storedGame().level, 6);
 	assert.equal(storedGame().game.seconds, 2, 'the clock here saves again');
+});
+
+/**
+ * Another copy's game: the one in play here, with one more move made there.
+ * @param {import('../src/lib/game/generator.js').PuzzleSpec} [spec] the puzzle in play
+ */
+function movedCopy(spec = levelSpec(session.level)) {
+	const other = freshGame();
+	assert.ok(other.restore(JSON.parse(JSON.stringify(game.snapshot())), spec));
+	const [from, to] = usefulMoves(other.colorTubes, other.capacity)[0];
+	other.tap(from);
+	other.tap(to);
+	return other;
+}
+
+test('a clock that ran here since the last save gives way to a move another copy saved', async () => {
+	resetProfile();
+	startLevel(6);
+	await settle();
+	persist();
+	const other = movedCopy();
+	tick();
+	otherCopySaves({ ...storedGame(), game: other.snapshot() });
+	assert.deepEqual(game.history, other.history, 'the board here takes up the move');
+	tick();
+	persist();
+	assert.deepEqual(storedGame().game.history, other.history);
+});
+
+test('a level still being made here takes up a save of it that another copy makes meanwhile', async () => {
+	resetProfile();
+	startLevel(6);
+	await settle();
+	const theirs = { ...JSON.parse(JSON.stringify(profile.saved)), game: movedCopy().snapshot() };
+	resetProfile();
+	startLevel(6);
+	assert.equal(session.loading, true);
+	otherCopySaves(theirs);
+	await settle();
+	assert.equal(session.loading, false);
+	assert.deepEqual(game.history, theirs.game.history);
+	persist();
+	assert.deepEqual(storedGame().game.history, theirs.game.history, 'the save is not replaced');
+});
+
+test('a Zen save of another puzzle with the same preset does not replace the board here', async () => {
+	resetProfile();
+	startZen('easy', true);
+	await settle();
+	persist();
+	const board = JSON.stringify(game.tubes);
+	otherCopySaves({
+		...storedGame(),
+		seed: (session.seed + 1) % 2 ** 32,
+		game: movedCopy(ZEN_PRESETS.easy.spec).snapshot()
+	});
+	assert.equal(JSON.stringify(game.tubes), board);
+	assert.equal(game.moves, 0);
+});
+
+test('a save from another copy that only moves the clock on keeps a hint shown here', async () => {
+	resetProfile();
+	startLevel(6);
+	await settle();
+	assert.equal(await requestHint(), 'ok');
+	persist();
+	const hint = game.hint;
+	assert.notEqual(hint, null);
+	const theirs = storedGame();
+	otherCopySaves({ ...theirs, game: { ...theirs.game, seconds: theirs.game.seconds + 5 } });
+	assert.deepEqual(game.hint, hint);
+});
+
+test('a damaged save of the level in play from another copy is left for that copy', async () => {
+	resetProfile();
+	startLevel(6);
+	await settle();
+	persist();
+	const board = JSON.stringify(game.tubes);
+	const theirs = storedGame();
+	const damaged = {
+		...theirs,
+		game: { ...theirs.game, moves: 1, history: [{ from: 99, to: 0, count: 1 }] }
+	};
+	otherCopySaves(damaged);
+	assert.equal(JSON.stringify(game.tubes), board, 'the board here stays');
+	assert.deepEqual(profile.saved, damaged);
+	tick();
+	persist();
+	assert.deepEqual(storedGame(), damaged, 'neither cleared nor saved over by the clock here');
 });

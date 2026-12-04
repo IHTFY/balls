@@ -91,9 +91,12 @@ const randomSeed = () => Math.floor(Math.random() * 2 ** 32);
  * @param {Mode} mode
  * @param {Spec} spec
  * @param {number} seed
- * @param {Promise<import('../puzzles.js').Puzzle>} [ready] a puzzle already being generated
+ * @param {object} [options]
+ * @param {Promise<import('../puzzles.js').Puzzle>} [options.ready] a puzzle already being generated
+ * @param {(saved: any) => boolean} [options.matches] which saved game to take up instead, when
+ *   another open copy saves one of this puzzle while it is being generated
  */
-async function begin(mode, spec, seed, ready) {
+async function begin(mode, spec, seed, { ready, matches } = {}) {
 	const mine = ++token;
 	cancelHint();
 	session.mode = mode;
@@ -105,6 +108,7 @@ async function begin(mode, spec, seed, ready) {
 	session.loading = true;
 	const puzzle = await (ready ?? generate(spec, seed));
 	if (mine !== token) return;
+	if (matches && resume(matches, spec, seed)) return;
 	game.load(puzzle.tubes, puzzle.capacity, puzzle.par, puzzle.mystery);
 	boardToken = mine;
 	session.loading = false;
@@ -118,12 +122,13 @@ async function begin(mode, spec, seed, ready) {
  * @param {(saved: any) => boolean} matches
  * @param {Spec} spec the puzzle the save is for
  * @param {number} seed the puzzle's seed
+ * @param {boolean} [dropBad] whether a save that fails its checks is cleared
  */
-function resume(matches, spec, seed) {
+function resume(matches, spec, seed, dropBad = true) {
 	const saved = /** @type {any} */ (profile.saved);
 	if (!saved || !matches(saved)) return false;
 	if (!game.restore($state.snapshot(saved.game), spec)) {
-		profile.saved = null;
+		if (dropBad) profile.saved = null;
 		return false;
 	}
 	token++;
@@ -172,7 +177,7 @@ export function startLevel(level) {
 	session.mode = 'level';
 	const { matches, spec, seed } = puzzle();
 	if (resume(matches, spec, seed)) return;
-	begin('level', spec, seed);
+	begin('level', spec, seed, { matches });
 }
 
 export function startDaily() {
@@ -180,7 +185,7 @@ export function startDaily() {
 	session.mode = 'daily';
 	const { matches, spec, seed } = puzzle();
 	if (resume(matches, spec, seed)) return;
-	begin('daily', spec, seed);
+	begin('daily', spec, seed, { matches });
 }
 
 /** @param {keyof typeof ZEN_PRESETS} preset */
@@ -188,20 +193,24 @@ export function startZen(preset, fresh = false) {
 	session.preset = preset;
 	session.mode = 'zen';
 	const { matches, spec, seed } = puzzle();
-	if (!fresh && resume(matches, spec, seed)) return;
-	begin('zen', spec, seed);
+	if (fresh) begin('zen', spec, seed);
+	else if (!resume(matches, spec, seed)) begin('zen', spec, seed, { matches });
 }
 
 /**
  * Another open copy's saved game replaced this copy's. When it is a save of the puzzle in play
  * here, the board here takes it up, undo history and clock included, since it is newer than
- * what this copy shows. Otherwise this copy keeps its board but no longer saves it on its own.
+ * what this copy shows; a Zen save is the same puzzle only with the same seed. Otherwise, or
+ * when the save fails its checks, this copy keeps its board and the save, and no longer saves
+ * its board on its own.
  */
 whenSavedGameReplaced(() => {
 	if (session.mode === 'blitz' || session.loading || session.result || game.won) return;
 	if (!game.start.length) return;
 	const { matches, spec, seed } = puzzle();
-	if (!resume(matches, spec, seed)) yielded = true;
+	const ours = (/** @type {any} */ s) =>
+		matches(s) && (session.mode !== 'zen' || s.seed === session.seed);
+	if (!resume(ours, spec, seed, false)) yielded = true;
 });
 
 export function startBlitz() {
@@ -409,7 +418,7 @@ function blitzSolved(r) {
 	const mine = token;
 	setTimeout(() => {
 		if (mine !== token || session.mode !== 'blitz' || b !== session.blitz || b.over) return;
-		const loading = begin('blitz', spec, seed, ready);
+		const loading = begin('blitz', spec, seed, { ready });
 		const nextToken = token;
 		loading.then(() => {
 			if (nextToken !== token || b !== session.blitz || b.over) return;

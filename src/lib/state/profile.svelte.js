@@ -4,6 +4,7 @@ import {
 	dateKey,
 	defaultProfile,
 	mergeProfiles,
+	sameGame,
 	sanitizeProfile,
 	STORAGE_KEY
 } from '../game/profile.js';
@@ -21,7 +22,7 @@ let stored = null;
  * shows cannot bring progress back.
  */
 let retired = false;
-/** Called when another open copy's saved game replaces this copy's. */
+/** Called when another open copy's saved game replaces this copy's, beyond its clock. */
 let onSavedGame = () => {};
 
 /** @param {string | null} text */
@@ -77,7 +78,7 @@ function sync() {
 	const merged = mergeProfiles(base, mine, theirs);
 	Object.assign(profile, merged);
 	stored = current;
-	if (JSON.stringify(merged.saved) !== JSON.stringify(mine.saved)) onSavedGame();
+	if (!sameGame(merged.saved, mine.saved)) onSavedGame();
 }
 
 /**

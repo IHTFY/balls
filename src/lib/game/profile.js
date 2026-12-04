@@ -197,6 +197,17 @@ const same = (/** @type {unknown} */ a, /** @type {unknown} */ b) =>
 const kept = (base, mine, theirs) => (same(base, mine) ? theirs : mine);
 /** @type {Rule} a count both copies add to or spend from */
 const added = (base, mine, theirs) => Math.max(0, theirs + (mine - base));
+/** A saved game with its clock stopped at 0, since the clock runs on in every open copy. */
+const withoutClock = (/** @type {any} */ s) => s && { ...s, game: { ...s.game, seconds: 0 } };
+/**
+ * Whether two saved games are at the same point of the same game, whatever their clocks say.
+ * @param {unknown} a
+ * @param {unknown} b
+ */
+export const sameGame = (a, b) => same(withoutClock(a), withoutClock(b));
+/** @type {Rule} a saved game, where one that only ran its clock here gives way to moves made there */
+const savedGame = (base, mine, theirs) =>
+	sameGame(base, mine) && !sameGame(base, theirs) ? theirs : kept(base, mine, theirs);
 /** @type {Rule} the higher of two records */
 const highest = (base, mine, theirs) =>
 	same(base, mine) ? theirs : Math.max(mine ?? 0, theirs ?? 0);
@@ -271,7 +282,7 @@ export function mergeProfiles(base, mine, theirs) {
 		},
 		gift: pick('gift', kept),
 		tutorialDone: pick('tutorialDone', kept),
-		saved: pick('saved', kept),
+		saved: pick('saved', savedGame),
 		// Never lowered, even by a copy running a version from before resets were counted.
 		resets: Math.max(mine.resets, theirs.resets)
 	};

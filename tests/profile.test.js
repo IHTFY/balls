@@ -247,6 +247,24 @@ test('other values changed in two copies at once stay as this copy has them', ()
 	assert.deepEqual(sanitizeProfile(JSON.parse(JSON.stringify(merged))), merged);
 });
 
+test('a saved game whose clock alone ran in one copy gives way to a move made in the other', () => {
+	const game = { moves: 0, seconds: 10, history: [] };
+	/** @param {object} changes */
+	const saving = (changes) =>
+		profileWith((p) => (p.saved = { mode: 'level', level: 6, game: { ...game, ...changes } }));
+	const base = saving({});
+	const ticked = saving({ seconds: 11 });
+	const moved = saving({ moves: 1, history: [{ from: 0, to: 1, count: 1 }] });
+	assert.deepEqual(mergeProfiles(base, ticked, moved).saved, moved.saved);
+	assert.deepEqual(mergeProfiles(base, moved, ticked).saved, moved.saved);
+	// With only clocks run in both, this copy's stays, as for any value changed in both.
+	assert.deepEqual(mergeProfiles(base, ticked, saving({ seconds: 12 })).saved, ticked.saved);
+	// A game the other copy finished or left gives way to one played on here.
+	const left = profileWith((p) => (p.saved = null));
+	assert.deepEqual(mergeProfiles(base, moved, left).saved, moved.saved);
+	assert.equal(mergeProfiles(base, ticked, left).saved, null);
+});
+
 test('dates use the local calendar', () => {
 	assert.equal(dateKey(new Date(2026, 0, 5)), '2026-01-05');
 	assert.ok(isNextDay('2026-12-31', '2027-01-01'));
