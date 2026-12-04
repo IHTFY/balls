@@ -491,19 +491,22 @@ test('a Mystery save keeps a stack move whose lifted balls the save still marks 
 	const start = [[1, 0, 0, 0], [0, 1, 1, 1], [], []];
 	const history = [{ from: 0, to: 2, count: 3 }];
 	const g = freshGame();
-	// The hand save leaves the two balls under the lifted top covered, as a damaged flag could.
-	assert.ok(g.restore(handSave(start, history, spec), spec));
+	// After an undo, the hand save leaves the two balls under the lifted top covered, as a
+	// damaged flag could.
+	assert.ok(g.restore(handSave(start, history, { ...spec, undos: 1 }), spec));
 	assert.equal(g.moves, 3);
 	assert.deepEqual(
 		g.tubes[2].map((b) => b.hidden),
 		[false, false, false],
 		'the lifted balls are in view'
 	);
-	const forged = handSave(start, [{ from: 0, to: 2, count: 3 }], spec);
+	const forged = handSave(start, history, { ...spec, undos: 1 });
 	forged.tubes[2][0].color = 1;
 	assert.equal(freshGame().restore(forged, spec), false, 'a ball of another color');
-	const over = handSave(start, [{ from: 0, to: 2, count: 4 }], spec);
+	const over = handSave(start, [{ from: 0, to: 2, count: 4 }], { ...spec, undos: 1 });
 	assert.equal(freshGame().restore(over, spec), false, 'more than the run');
+	// With no undo nothing under the top ball has been in view, so play could lift only it.
+	assert.equal(freshGame().restore(handSave(start, history, spec), spec), false, 'no undo');
 });
 
 test('a save whose history moves a ball out of a finished tube starts fresh', () => {

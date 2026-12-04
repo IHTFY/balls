@@ -88,14 +88,15 @@ export function resumeBoard(s, spec) {
 	for (const { from, to, count } of history) {
 		const colors = board.map((tube) => tube.map((b) => b.color));
 		// Play lifts one ball, or the matching balls in view on top as far as they fit, and
-		// never out of a finished tube. A covered ball counts as a color of its own. A save
-		// can still mark a lifted ball covered (a damaged flag, or undo of an earlier move), so
-		// at most the matching run that fits is lifted, and the replay uncovers what it lifts.
+		// never out of a finished tube. A covered ball counts as a color of its own. After an
+		// undo, balls may be in view that the replay still covers, and the save's own cover
+		// flags can't be trusted to say which (a damaged flag), so up to the matching run that
+		// fits may be lifted. Without an undo the replay alone says what is in view.
 		const least = Math.min(
 			topRun(board[from].map((b) => (b.hidden ? -1 - b.id : b.color))),
 			s.capacity - board[to].length
 		);
-		const most = Math.min(topRun(colors[from]), s.capacity - board[to].length);
+		const most = s.undos ? Math.min(topRun(colors[from]), s.capacity - board[to].length) : least;
 		if (
 			!canMove(colors, from, to, s.capacity) ||
 			isTubeComplete(colors[from], s.capacity) ||
