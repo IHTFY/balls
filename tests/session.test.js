@@ -918,3 +918,37 @@ test('a level started here takes up a newer save of it whose storage event has n
 	assert.equal(session.loading, false, 'resumed at once');
 	assert.deepEqual(game.history, theirs.game.history);
 });
+
+test('a restart here before the first save is kept over moves another copy saves', async () => {
+	resetProfile();
+	startLevel(6);
+	await settle();
+	const theirs = { ...JSON.parse(JSON.stringify(profile.saved)), game: movedCopy().snapshot() };
+	const [from, to] = usefulMoves(game.colorTubes, game.capacity)[0];
+	game.tap(from);
+	game.tap(to);
+	game.restart();
+	save();
+	otherCopySaves(theirs);
+	assert.deepEqual(game.history, [], 'the board here stays restarted');
+	persist();
+	assert.deepEqual(storedGame().game.history, [], 'the restart is saved');
+});
+
+test('the Daily finished here is not taken up again from a save of it left in storage', async () => {
+	resetProfile();
+	startDaily();
+	await settle();
+	const [from, to] = usefulMoves(game.colorTubes, game.capacity)[0];
+	game.tap(from);
+	game.tap(to);
+	save();
+	persist();
+	finish(solveCurrentBoard());
+	assert.equal(profile.saved, null);
+	// Home and the Daily again before the cleared save is written.
+	startDaily();
+	await settle();
+	assert.equal(game.won, false);
+	assert.deepEqual(game.history, [], 'the Daily starts from the deal');
+});

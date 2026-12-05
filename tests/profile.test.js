@@ -321,13 +321,27 @@ test('a game this copy made but did not save gives way to moves the other copy s
 	const twice = saving({ moves: 2, history: [move(0), move(1)] });
 	const undone = saving({ moves: 1, history: [move(0)], undos: 1 });
 	assert.deepEqual(mergeProfiles(moved, undone, twice).saved, undone.saved);
-	// Nor is a restart here.
-	const restarted = saving({});
-	assert.deepEqual(mergeProfiles(moved, restarted, moved).saved, restarted.saved);
-	assert.deepEqual(mergeProfiles(moved, restarted, twice).saved, restarted.saved);
+	// Nor is a restart here, a new play of the board, whatever was saved before it.
+	const restarted = saving({ attempt: 'b' });
+	for (const base of [moved, made, profileWith((p) => (p.saved = null))]) {
+		assert.deepEqual(mergeProfiles(base, restarted, moved).saved, restarted.saved);
+		assert.deepEqual(mergeProfiles(base, restarted, twice).saved, restarted.saved);
+	}
+	// Played on after the restart, in either copy, it is the same play again.
+	const restartedMoved = saving({ attempt: 'b', moves: 1, history: [move(1)] });
+	assert.deepEqual(mergeProfiles(made, restarted, restartedMoved).saved, restartedMoved.saved);
+	// A replay that repeats the earlier moves is not the earlier play, nor takes up its clock.
+	const replayed = saving({ attempt: 'c', moves: 1, seconds: 1, history: [move(0)] });
+	const nothing = profileWith((p) => (p.saved = null));
+	assert.deepEqual(mergeProfiles(nothing, replayed, twice).saved, replayed.saved);
+	assert.deepEqual(mergeProfiles(nothing, replayed, movedAt(50)).saved, replayed.saved);
 	// A hint or tube used here keeps this copy's game.
 	const hinted = saving({ moves: 1, history: [move(0)], hintsUsed: 1 });
 	assert.deepEqual(mergeProfiles(moved, hinted, twice).saved, hinted.saved);
+	// So does a count that is not a whole number, without stopping the merge.
+	const odd = saving({ moves: 2, history: [move(0), move(1)], undos: { toString: 0 } });
+	assert.deepEqual(mergeProfiles(made, moved, odd).saved, moved.saved);
+	assert.deepEqual(mergeProfiles(made, odd, twice).saved, odd.saved);
 });
 
 test('a saved game with a mode that is not a string merges as any other change', () => {

@@ -228,39 +228,52 @@ const position = (s) =>
 export const sameGame = (a, b) => same(position(a), position(b));
 /** Counts that only go up while a game is played on, undo included. */
 const PLAYED_COUNTS = ['undos', 'hintsUsed', 'tubesAdded', 'bestCombo'];
+/** @param {unknown} n */
+const isCount = (n) => Number.isInteger(n) && /** @type {number} */ (n) >= 0;
 /**
  * Whether saved game `after` is saved game `before` played on: the same puzzle dealt the same
- * way, with every move of `before` first in its history, and none of the undos, hints, added
- * tubes, or best combo of `before` missing. An undo takes a move off the history, so a history
- * that only looks like the start of another after an undo still has an undo the other lacks.
+ * way and the same play of it (a restart or replay starts another), with every move of `before`
+ * first in its history, and none of the undos, hints, added tubes, or best combo of `before`
+ * missing. An undo takes a move off the history, so a history that only looks like the start of
+ * another after an undo still has an undo the other lacks. A count that is not a whole number
+ * of 0 or more is not compared, and the save is not taken for a game played on.
  * @param {any} before
  * @param {any} after
  */
-const playedOn = (before, after) => {
+export const playedOn = (before, after) => {
 	const [a, b] = [before?.game, after?.game];
 	if (!Array.isArray(a?.history) || !Array.isArray(b?.history)) return false;
 	/** @param {any} s */
-	const deal = (s) => [s.mode, puzzleOf(s), s.seed, s.game.start, s.game.capacity, s.game.par];
+	const deal = (s) => [
+		s.mode,
+		puzzleOf(s),
+		s.seed,
+		s.game.start,
+		s.game.capacity,
+		s.game.par,
+		s.game.attempt
+	];
 	return (
 		same(deal(before), deal(after)) &&
 		a.history.length <= b.history.length &&
 		a.history.every((/** @type {unknown} */ move, /** @type {number} */ i) =>
 			same(move, b.history[i])
 		) &&
-		PLAYED_COUNTS.every((key) => (b[key] ?? 0) >= (a[key] ?? 0))
+		PLAYED_COUNTS.every((key) => {
+			const [was, now] = [a[key] ?? 0, b[key] ?? 0];
+			return isCount(was) && isCount(now) && now >= was;
+		})
 	);
 };
 /** @param {any} s the seconds a saved game's clock shows, when a whole number */
 const clockOf = (s) => (Number.isInteger(s.game.seconds) ? s.game.seconds : 0);
 /**
  * @type {Rule} a saved game. One the other copy played on from this one's point, or only ran
- * the clock of, wins, keeping the longer of the two clocks, unless this copy restarted or
- * replayed it since it last read storage. One that only ran its clock here gives way to moves
- * made there.
+ * the clock of, wins, keeping the longer of the two clocks. One that only ran its clock here
+ * gives way to moves made there.
  */
 const savedGame = (base, mine, theirs) => {
-	const restartedHere = playedOn(mine, base) && !sameGame(mine, base);
-	if (playedOn(mine, theirs) && !restartedHere)
+	if (playedOn(mine, theirs))
 		return clockOf(mine) > clockOf(theirs)
 			? { ...theirs, game: { ...theirs.game, seconds: clockOf(mine) } }
 			: theirs;

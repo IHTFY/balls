@@ -10,7 +10,7 @@ import {
 	nextLevel,
 	ZEN_PRESETS
 } from '../game/levels.js';
-import { dateKey, isNextDay } from '../game/profile.js';
+import { dateKey, isNextDay, playedOn } from '../game/profile.js';
 import { MAX_ADDED_TUBES } from '../game/rules.js';
 import { dailyCoins, levelCoins, MAX_SCORE, rankFor, scoreFor, starsFor } from '../game/scoring.js';
 import { generate, search } from '../puzzles.js';
@@ -155,8 +155,10 @@ function resume(matches, spec, seed, dropBad = true) {
 /**
  * Picks up a saved game for the same puzzle as resume() does, taking one up from storage when
  * this copy holds a save of another puzzle that it has not stored yet: another open copy may
- * have saved this puzzle since, and starting it replaces this copy's save anyway. The caller
- * takes in what other copies saved first, since their storage events can arrive late.
+ * have saved this puzzle since, and starting it replaces this copy's save anyway. A save of a
+ * game this copy finished, at the end or any point before, is not taken up: storage still holds
+ * it until this copy's cleared save is written. The caller takes in what other copies saved
+ * first, since their storage events can arrive late.
  * @param {(saved: any) => boolean} matches
  * @param {Spec} spec
  * @param {number} seed
@@ -164,7 +166,13 @@ function resume(matches, spec, seed, dropBad = true) {
 function resumeLatest(matches, spec, seed) {
 	const saved = profile.saved;
 	const stored = storedSave();
-	if (stored && matches(stored) && !(saved && matches(saved))) profile.saved = stored;
+	if (
+		stored &&
+		matches(stored) &&
+		!(saved && matches(saved)) &&
+		!finishedHere.some((finished) => playedOn(stored, finished))
+	)
+		profile.saved = stored;
 	return resume(matches, spec, seed);
 }
 
@@ -259,6 +267,7 @@ export function replay() {
 		game.par,
 		session.mystery
 	);
+	game.newAttempt();
 	boardToken = ++token;
 	cancelHint();
 	session.result = null;
@@ -289,19 +298,29 @@ export const subtitle = () =>
 /** Saves the game in progress so closing the app never loses it. */
 export function save() {
 	if (session.mode === 'blitz' || game.won || session.loading) return;
-	profile.saved = {
-		mode: session.mode,
-		level: session.level,
-		date: session.date,
-		preset: session.preset,
-		seed: session.seed,
-		colors: session.colors,
-		boss: session.boss,
-		mystery: session.mystery,
-		game: game.snapshot()
-	};
+	profile.saved = savedGame();
 	yielded = false;
 }
+
+/** The game in play as it is saved. */
+const savedGame = () => ({
+	mode: session.mode,
+	level: session.level,
+	date: session.date,
+	preset: session.preset,
+	seed: session.seed,
+	colors: session.colors,
+	boss: session.boss,
+	mystery: session.mystery,
+	game: game.snapshot()
+});
+
+/**
+ * The last few games finished here, as they were saved, so their saves still in storage are not
+ * taken up again.
+ * @type {unknown[]}
+ */
+const finishedHere = [];
 
 /** Whether a saved game exists for the given level. */
 /**
@@ -410,6 +429,7 @@ export function finish(version = game.version) {
 	}
 
 	earn(coins);
+	if (finishedHere.push(JSON.parse(JSON.stringify(savedGame()))) > 20) finishedHere.shift();
 	profile.saved = null;
 	const trophies = checkAchievements(true);
 	session.result = {

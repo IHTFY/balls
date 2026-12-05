@@ -40,6 +40,7 @@ import { resumeBoard } from '../game/snapshot.js';
  * @property {number} hintsUsed
  * @property {number} tubesAdded
  * @property {number} bestCombo
+ * @property {string} [attempt] see Game.attempt; left out for a board as dealt
  */
 
 /** Two tube completions this many moves apart or closer build a combo. */
@@ -69,6 +70,13 @@ export class Game {
 	deadEnd = $state(false);
 	/** Bumped on every position change so stale async results can be ignored. */
 	version = $state(0);
+	/**
+	 * Names this play of the board from a restart or replay on, so another open copy's save of
+	 * the same board from before it is not taken for this one played on. A board just dealt has
+	 * none, since copies that deal the same puzzle deal the same board.
+	 * @type {string | null}
+	 */
+	attempt = null;
 
 	colorTubes = $derived(this.tubes.map(colorsOf));
 	/**
@@ -136,6 +144,7 @@ export class Game {
 		this.hintsUsed = 0;
 		this.tubesAdded = 0;
 		this.bestCombo = 0;
+		this.attempt = null;
 		this.reset();
 	}
 
@@ -155,7 +164,15 @@ export class Game {
 	restart() {
 		if (!this.history.length) return;
 		this.reset();
+		this.newAttempt();
 		this.emit({ type: 'restart' });
+	}
+
+	/** Starts a new play of the board, as a restart or replay does. */
+	newAttempt() {
+		this.attempt = Array.from(crypto.getRandomValues(new Uint32Array(2)), (n) =>
+			n.toString(36)
+		).join('');
 	}
 
 	/** @param {number} i */
@@ -303,7 +320,8 @@ export class Game {
 			undos: this.undos,
 			hintsUsed: this.hintsUsed,
 			tubesAdded: this.tubesAdded,
-			bestCombo: this.bestCombo
+			bestCombo: this.bestCombo,
+			...(this.attempt && { attempt: this.attempt })
 		};
 	}
 
@@ -328,6 +346,7 @@ export class Game {
 		this.undos = s.undos;
 		this.hintsUsed = s.hintsUsed;
 		this.bestCombo = s.bestCombo;
+		this.attempt = typeof s.attempt === 'string' ? s.attempt : null;
 		return true;
 	}
 }
