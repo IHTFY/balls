@@ -21,6 +21,7 @@ import {
 	profile,
 	refresh,
 	spend,
+	storedSave,
 	whenSavedGameReplaced
 } from './profile.svelte.js';
 
@@ -112,7 +113,7 @@ async function begin(mode, spec, seed, { ready, matches } = {}) {
 	if (matches) {
 		// Another open copy may have saved this puzzle meanwhile, its event not yet arrived.
 		refresh();
-		if (resume(matches, spec, seed)) return;
+		if (resumeLatest(matches, spec, seed)) return;
 	}
 	game.load(puzzle.tubes, puzzle.capacity, puzzle.par, puzzle.mystery);
 	boardToken = mine;
@@ -152,6 +153,22 @@ function resume(matches, spec, seed, dropBad = true) {
 }
 
 /**
+ * Picks up a saved game for the same puzzle as resume() does, taking one up from storage when
+ * this copy holds a save of another puzzle that it has not stored yet: another open copy may
+ * have saved this puzzle since, and starting it replaces this copy's save anyway. The caller
+ * takes in what other copies saved first, since their storage events can arrive late.
+ * @param {(saved: any) => boolean} matches
+ * @param {Spec} spec
+ * @param {number} seed
+ */
+function resumeLatest(matches, spec, seed) {
+	const saved = profile.saved;
+	const stored = storedSave();
+	if (stored && matches(stored) && !(saved && matches(saved))) profile.saved = stored;
+	return resume(matches, spec, seed);
+}
+
+/**
  * The puzzle a level, daily, or Zen session names: which saved game is its own, its spec, and
  * its seed. Blitz games are never saved, so callers handle Blitz themselves.
  */
@@ -178,28 +195,31 @@ function puzzle() {
 
 /** @param {number} level */
 export function startLevel(level) {
+	refresh();
 	session.level = level;
 	session.mode = 'level';
 	const { matches, spec, seed } = puzzle();
-	if (resume(matches, spec, seed)) return;
+	if (resumeLatest(matches, spec, seed)) return;
 	begin('level', spec, seed, { matches });
 }
 
 export function startDaily() {
+	refresh();
 	session.date = dateKey();
 	session.mode = 'daily';
 	const { matches, spec, seed } = puzzle();
-	if (resume(matches, spec, seed)) return;
+	if (resumeLatest(matches, spec, seed)) return;
 	begin('daily', spec, seed, { matches });
 }
 
 /** @param {keyof typeof ZEN_PRESETS} preset */
 export function startZen(preset, fresh = false) {
+	refresh();
 	session.preset = preset;
 	session.mode = 'zen';
 	const { matches, spec, seed } = puzzle();
 	if (fresh) begin('zen', spec, seed);
-	else if (!resume(matches, spec, seed)) begin('zen', spec, seed, { matches });
+	else if (!resumeLatest(matches, spec, seed)) begin('zen', spec, seed, { matches });
 }
 
 /**

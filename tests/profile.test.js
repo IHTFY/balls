@@ -254,11 +254,16 @@ test('a saved game whose clock alone ran in one copy gives way to a move made in
 		profileWith((p) => (p.saved = { mode: 'level', level: 6, game: { ...game, ...changes } }));
 	const base = saving({});
 	const ticked = saving({ seconds: 11 });
-	const moved = saving({ moves: 1, history: [{ from: 0, to: 1, count: 1 }] });
-	assert.deepEqual(mergeProfiles(base, ticked, moved).saved, moved.saved);
+	const movedAt = (/** @type {number} */ seconds) =>
+		saving({ moves: 1, seconds, history: [{ from: 0, to: 1, count: 1 }] });
+	const moved = movedAt(10);
+	// The clock does not go back to where the other copy's stood.
+	assert.deepEqual(mergeProfiles(base, ticked, moved).saved, movedAt(11).saved);
 	assert.deepEqual(mergeProfiles(base, moved, ticked).saved, moved.saved);
-	// With only clocks run in both, this copy's stays, as for any value changed in both.
-	assert.deepEqual(mergeProfiles(base, ticked, saving({ seconds: 12 })).saved, ticked.saved);
+	// With only clocks run in both, the longer one stays.
+	const clock = (/** @type {any} */ p) => p.saved.game.seconds;
+	assert.equal(clock(mergeProfiles(base, ticked, saving({ seconds: 12 }))), 12);
+	assert.equal(clock(mergeProfiles(base, saving({ seconds: 12 }), ticked)), 12);
 	// A game the other copy finished or left gives way to one played on here.
 	const left = profileWith((p) => (p.saved = null));
 	assert.deepEqual(mergeProfiles(base, moved, left).saved, moved.saved);
@@ -273,16 +278,63 @@ test('fields a saved game carries for other modes do not count as a change to it
 	const ticked = profileWith(
 		(p) => (p.saved = { ...daily, level: 1, game: { ...game, seconds: 11 } })
 	);
-	const moved = profileWith(
-		(p) =>
-			(p.saved = { ...daily, game: { ...game, moves: 1, history: [{ from: 0, to: 1, count: 1 }] } })
-	);
-	assert.deepEqual(mergeProfiles(base, ticked, moved).saved, moved.saved);
+	const played = { ...game, moves: 1, history: [{ from: 0, to: 1, count: 1 }] };
+	const moved = profileWith((p) => (p.saved = { ...daily, game: played }));
+	assert.deepEqual(mergeProfiles(base, ticked, moved).saved, {
+		...daily,
+		game: { ...played, seconds: 11 }
+	});
 	// The fields that name the game still do.
 	const otherDay = profileWith((p) => (p.saved = { ...daily, date: '2026-10-03' }));
 	assert.deepEqual(mergeProfiles(base, otherDay, moved).saved, otherDay.saved);
 	const otherSeed = profileWith((p) => (p.saved = { ...daily, seed: 6 }));
 	assert.deepEqual(mergeProfiles(base, otherSeed, moved).saved, otherSeed.saved);
+});
+
+test('a game this copy made but did not save gives way to moves the other copy saved in it', () => {
+	const move = (/** @type {number} */ from) => ({ from, to: 3, count: 1 });
+	const game = {
+		start: [[1], [2]],
+		capacity: 4,
+		par: 9,
+		moves: 0,
+		seconds: 0,
+		history: [],
+		undos: 0
+	};
+	/** @param {object} changes */
+	const saving = (changes) =>
+		profileWith(
+			(p) => (p.saved = { mode: 'level', level: 6, seed: 1, game: { ...game, ...changes } })
+		);
+	const made = saving({ seconds: 3 });
+	const movedAt = (/** @type {number} */ seconds) =>
+		saving({ moves: 1, seconds, history: [move(0)] });
+	const moved = movedAt(2);
+	// Whether nothing was saved before or another puzzle was, keeping the longer clock.
+	for (const base of [profileWith((p) => (p.saved = null)), profileWith(() => {})])
+		assert.deepEqual(mergeProfiles(base, made, moved).saved, movedAt(3).saved);
+	// A different deal of the puzzle is a different game, kept as this copy has it.
+	const dealt = saving({ seconds: 3, start: [[2], [1]] });
+	assert.deepEqual(mergeProfiles(made, dealt, moved).saved, dealt.saved);
+	// A move taken back here is not undone there, though the history here is the start of theirs.
+	const twice = saving({ moves: 2, history: [move(0), move(1)] });
+	const undone = saving({ moves: 1, history: [move(0)], undos: 1 });
+	assert.deepEqual(mergeProfiles(moved, undone, twice).saved, undone.saved);
+	// Nor is a restart here.
+	const restarted = saving({});
+	assert.deepEqual(mergeProfiles(moved, restarted, moved).saved, restarted.saved);
+	assert.deepEqual(mergeProfiles(moved, restarted, twice).saved, restarted.saved);
+	// A hint or tube used here keeps this copy's game.
+	const hinted = saving({ moves: 1, history: [move(0)], hintsUsed: 1 });
+	assert.deepEqual(mergeProfiles(moved, hinted, twice).saved, hinted.saved);
+});
+
+test('a saved game with a mode that is not a string merges as any other change', () => {
+	const odd = profileWith((p) => (p.saved = { mode: { toString: 1 }, game: { history: [] } }));
+	const base = profileWith((p) => (p.saved = null));
+	assert.deepEqual(mergeProfiles(base, odd, odd).saved, odd.saved);
+	assert.deepEqual(mergeProfiles(odd, odd, base).saved, null);
 });
 
 test('dates use the local calendar', () => {

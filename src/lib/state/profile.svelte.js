@@ -94,6 +94,18 @@ export function whenSavedGameReplaced(listener) {
 	onSavedGame = listener;
 }
 
+/**
+ * The saved game in storage, read and checked as taking in another copy's changes reads it, or
+ * null when there is none or storage cannot be read.
+ */
+export function storedSave() {
+	try {
+		return parse(localStorage.getItem(STORAGE_KEY))?.saved ?? null;
+	} catch {
+		return null;
+	}
+}
+
 /** Takes in what other open copies saved, as when this copy comes back into view. */
 export function refresh() {
 	if (retired) return;

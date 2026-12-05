@@ -19,7 +19,7 @@ const {
 	addTube
 } = await import('../src/lib/state/session.svelte.js');
 const { persist, profile, resetProfile } = await import('../src/lib/state/profile.svelte.js');
-import { levelSeed, levelSpec, ZEN_PRESETS } from '../src/lib/game/levels.js';
+import { dailySpec, levelSeed, levelSpec, ZEN_PRESETS } from '../src/lib/game/levels.js';
 import { STORAGE_KEY } from '../src/lib/game/profile.js';
 import { MAX_SCORE } from '../src/lib/game/scoring.js';
 import { usefulMoves } from '../src/lib/game/rules.js';
@@ -696,6 +696,16 @@ function otherCopySaves(saved) {
 	window.dispatchEvent(Object.assign(new Event('storage'), { key: STORAGE_KEY }));
 }
 
+/**
+ * Stores the profile as another open copy would after saving `saved` as its game, before the
+ * browser's storage event tells this copy.
+ * @param {unknown} saved
+ */
+function otherCopySavesUnannounced(saved) {
+	const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+	localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...stored, saved }));
+}
+
 const storedGame = () => JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null').saved;
 
 test('a newer save of the level in play from another copy replaces the board here', async () => {
@@ -838,8 +848,7 @@ test('a level made here takes up a save of it whose storage event has not arrive
 	const theirs = { ...JSON.parse(JSON.stringify(profile.saved)), game: movedCopy().snapshot() };
 	resetProfile();
 	startLevel(6);
-	const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
-	localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...stored, saved: theirs }));
+	otherCopySavesUnannounced(theirs);
 	await settle();
 	assert.deepEqual(game.history, theirs.game.history);
 	persist();
@@ -861,4 +870,51 @@ test('a save from another copy that only runs the clock on moves the clock here 
 		theirs.game.seconds + 6,
 		'the clock here goes on from there'
 	);
+});
+
+test('a level made here takes up moves another copy saved in it before this copy stored its own', async () => {
+	resetProfile();
+	startLevel(6);
+	await settle();
+	const theirs = { ...JSON.parse(JSON.stringify(profile.saved)), game: movedCopy().snapshot() };
+	otherCopySaves(theirs);
+	assert.deepEqual(game.history, theirs.game.history, 'the board here takes up the moves');
+	persist();
+	assert.deepEqual(storedGame().game.history, theirs.game.history, 'the save is not replaced');
+});
+
+test("the Daily started here takes up another copy's save of it over a level move not stored yet", async () => {
+	resetProfile();
+	startDaily();
+	await settle();
+	const theirs = {
+		...JSON.parse(JSON.stringify(profile.saved)),
+		game: movedCopy(dailySpec(session.date)).snapshot()
+	};
+	resetProfile();
+	startLevel(6);
+	await settle();
+	persist();
+	const [from, to] = usefulMoves(game.colorTubes, game.capacity)[0];
+	game.tap(from);
+	game.tap(to);
+	save();
+	otherCopySavesUnannounced(theirs);
+	startDaily();
+	await settle();
+	assert.deepEqual(game.history, theirs.game.history);
+	persist();
+	assert.deepEqual(storedGame().game.history, theirs.game.history, 'the save is not replaced');
+});
+
+test('a level started here takes up a newer save of it whose storage event has not arrived yet', async () => {
+	resetProfile();
+	startLevel(6);
+	await settle();
+	persist();
+	const theirs = { ...storedGame(), game: movedCopy().snapshot() };
+	otherCopySavesUnannounced(theirs);
+	startLevel(6);
+	assert.equal(session.loading, false, 'resumed at once');
+	assert.deepEqual(game.history, theirs.game.history);
 });
