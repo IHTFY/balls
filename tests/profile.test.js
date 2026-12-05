@@ -247,6 +247,110 @@ test('other values changed in two copies at once stay as this copy has them', ()
 	assert.deepEqual(sanitizeProfile(JSON.parse(JSON.stringify(merged))), merged);
 });
 
+test('a saved game whose clock alone ran in one copy gives way to a move made in the other', () => {
+	const game = { moves: 0, seconds: 10, history: [] };
+	/** @param {object} changes */
+	const saving = (changes) =>
+		profileWith((p) => (p.saved = { mode: 'level', level: 6, game: { ...game, ...changes } }));
+	const base = saving({});
+	const ticked = saving({ seconds: 11 });
+	const movedAt = (/** @type {number} */ seconds) =>
+		saving({ moves: 1, seconds, history: [{ from: 0, to: 1, count: 1 }] });
+	const moved = movedAt(10);
+	// The clock does not go back to where the other copy's stood.
+	assert.deepEqual(mergeProfiles(base, ticked, moved).saved, movedAt(11).saved);
+	assert.deepEqual(mergeProfiles(base, moved, ticked).saved, moved.saved);
+	// With only clocks run in both, the longer one stays.
+	const clock = (/** @type {any} */ p) => p.saved.game.seconds;
+	assert.equal(clock(mergeProfiles(base, ticked, saving({ seconds: 12 }))), 12);
+	assert.equal(clock(mergeProfiles(base, saving({ seconds: 12 }), ticked)), 12);
+	// A game the other copy finished or left gives way to one played on here.
+	const left = profileWith((p) => (p.saved = null));
+	assert.deepEqual(mergeProfiles(base, moved, left).saved, moved.saved);
+	assert.equal(mergeProfiles(base, ticked, left).saved, null);
+});
+
+test('fields a saved game carries for other modes do not count as a change to it', () => {
+	const game = { moves: 0, seconds: 10, history: [] };
+	const daily = { mode: 'daily', date: '2026-10-02', level: 6, preset: 'easy', seed: 5, game };
+	const base = profileWith((p) => (p.saved = daily));
+	// This copy's clock ran, and it saved the level it last showed in the unused field.
+	const ticked = profileWith(
+		(p) => (p.saved = { ...daily, level: 1, game: { ...game, seconds: 11 } })
+	);
+	const played = { ...game, moves: 1, history: [{ from: 0, to: 1, count: 1 }] };
+	const moved = profileWith((p) => (p.saved = { ...daily, game: played }));
+	assert.deepEqual(mergeProfiles(base, ticked, moved).saved, {
+		...daily,
+		game: { ...played, seconds: 11 }
+	});
+	// The fields that name the game still do.
+	const otherDay = profileWith((p) => (p.saved = { ...daily, date: '2026-10-03' }));
+	assert.deepEqual(mergeProfiles(base, otherDay, moved).saved, otherDay.saved);
+	const otherSeed = profileWith((p) => (p.saved = { ...daily, seed: 6 }));
+	assert.deepEqual(mergeProfiles(base, otherSeed, moved).saved, otherSeed.saved);
+});
+
+test('a game this copy made but did not save gives way to moves the other copy saved in it', () => {
+	const move = (/** @type {number} */ from) => ({ from, to: 3, count: 1 });
+	const game = {
+		start: [[1], [2]],
+		capacity: 4,
+		par: 9,
+		moves: 0,
+		seconds: 0,
+		history: [],
+		undos: 0
+	};
+	/** @param {object} changes */
+	const saving = (changes) =>
+		profileWith(
+			(p) => (p.saved = { mode: 'level', level: 6, seed: 1, game: { ...game, ...changes } })
+		);
+	const made = saving({ seconds: 3 });
+	const movedAt = (/** @type {number} */ seconds) =>
+		saving({ moves: 1, seconds, history: [move(0)] });
+	const moved = movedAt(2);
+	// Whether nothing was saved before or another puzzle was, keeping the longer clock.
+	for (const base of [profileWith((p) => (p.saved = null)), profileWith(() => {})])
+		assert.deepEqual(mergeProfiles(base, made, moved).saved, movedAt(3).saved);
+	// A different deal of the puzzle is a different game, kept as this copy has it.
+	const dealt = saving({ seconds: 3, start: [[2], [1]] });
+	assert.deepEqual(mergeProfiles(made, dealt, moved).saved, dealt.saved);
+	// A move taken back here is not undone there, though the history here is the start of theirs.
+	const twice = saving({ moves: 2, history: [move(0), move(1)] });
+	const undone = saving({ moves: 1, history: [move(0)], undos: 1 });
+	assert.deepEqual(mergeProfiles(moved, undone, twice).saved, undone.saved);
+	// Nor is a restart here, a new play of the board, whatever was saved before it.
+	const restarted = saving({ attempt: 'b' });
+	for (const base of [moved, made, profileWith((p) => (p.saved = null))]) {
+		assert.deepEqual(mergeProfiles(base, restarted, moved).saved, restarted.saved);
+		assert.deepEqual(mergeProfiles(base, restarted, twice).saved, restarted.saved);
+	}
+	// Played on after the restart, in either copy, it is the same play again.
+	const restartedMoved = saving({ attempt: 'b', moves: 1, history: [move(1)] });
+	assert.deepEqual(mergeProfiles(made, restarted, restartedMoved).saved, restartedMoved.saved);
+	// A replay that repeats the earlier moves is not the earlier play, nor takes up its clock.
+	const replayed = saving({ attempt: 'c', moves: 1, seconds: 1, history: [move(0)] });
+	const nothing = profileWith((p) => (p.saved = null));
+	assert.deepEqual(mergeProfiles(nothing, replayed, twice).saved, replayed.saved);
+	assert.deepEqual(mergeProfiles(nothing, replayed, movedAt(50)).saved, replayed.saved);
+	// A hint or tube used here keeps this copy's game.
+	const hinted = saving({ moves: 1, history: [move(0)], hintsUsed: 1 });
+	assert.deepEqual(mergeProfiles(moved, hinted, twice).saved, hinted.saved);
+	// So does a count that is not a whole number, without stopping the merge.
+	const odd = saving({ moves: 2, history: [move(0), move(1)], undos: { toString: 0 } });
+	assert.deepEqual(mergeProfiles(made, moved, odd).saved, moved.saved);
+	assert.deepEqual(mergeProfiles(made, odd, twice).saved, odd.saved);
+});
+
+test('a saved game with a mode that is not a string merges as any other change', () => {
+	const odd = profileWith((p) => (p.saved = { mode: { toString: 1 }, game: { history: [] } }));
+	const base = profileWith((p) => (p.saved = null));
+	assert.deepEqual(mergeProfiles(base, odd, odd).saved, odd.saved);
+	assert.deepEqual(mergeProfiles(odd, odd, base).saved, null);
+});
+
 test('dates use the local calendar', () => {
 	assert.equal(dateKey(new Date(2026, 0, 5)), '2026-01-05');
 	assert.ok(isNextDay('2026-12-31', '2027-01-01'));

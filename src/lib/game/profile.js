@@ -197,6 +197,88 @@ const same = (/** @type {unknown} */ a, /** @type {unknown} */ b) =>
 const kept = (base, mine, theirs) => (same(base, mine) ? theirs : mine);
 /** @type {Rule} a count both copies add to or spend from */
 const added = (base, mine, theirs) => Math.max(0, theirs + (mine - base));
+/** The field that names a saved game's puzzle, by the modes that save. */
+const PUZZLE_FIELD = new Map([
+	['level', 'level'],
+	['daily', 'date'],
+	['zen', 'preset']
+]);
+/**
+ * The puzzle a saved game is for within its mode, if the mode is one that saves. The mode is
+ * looked up rather than used as a key, since a damaged save's mode may not be a string.
+ * @param {any} s
+ */
+const puzzleOf = (s) => {
+	const field = PUZZLE_FIELD.get(s.mode);
+	return field && s[field];
+};
+/**
+ * What makes a saved game this game at this point: its puzzle and its board, with the clock
+ * stopped at 0, since the clock runs on in every open copy. Fields a save carries for other modes
+ * are left out.
+ * @param {any} s
+ */
+const position = (s) =>
+	s && { mode: s.mode, puzzle: puzzleOf(s), seed: s.seed, game: { ...s.game, seconds: 0 } };
+/**
+ * Whether two saved games are at the same point of the same game, whatever their clocks say.
+ * @param {unknown} a
+ * @param {unknown} b
+ */
+export const sameGame = (a, b) => same(position(a), position(b));
+/** Counts that only go up while a game is played on, undo included. */
+const PLAYED_COUNTS = ['undos', 'hintsUsed', 'tubesAdded', 'bestCombo'];
+/** @param {unknown} n */
+const isCount = (n) => Number.isInteger(n) && /** @type {number} */ (n) >= 0;
+/**
+ * Whether saved game `after` is saved game `before` played on: the same puzzle dealt the same
+ * way and the same play of it (a restart or replay starts another), with every move of `before`
+ * first in its history, and none of the undos, hints, added tubes, or best combo of `before`
+ * missing. An undo takes a move off the history, so a history that only looks like the start of
+ * another after an undo still has an undo the other lacks. A count that is not a whole number
+ * of 0 or more is not compared, and the save is not taken for a game played on.
+ * @param {any} before
+ * @param {any} after
+ */
+export const playedOn = (before, after) => {
+	const [a, b] = [before?.game, after?.game];
+	if (!Array.isArray(a?.history) || !Array.isArray(b?.history)) return false;
+	/** @param {any} s */
+	const deal = (s) => [
+		s.mode,
+		puzzleOf(s),
+		s.seed,
+		s.game.start,
+		s.game.capacity,
+		s.game.par,
+		s.game.attempt
+	];
+	return (
+		same(deal(before), deal(after)) &&
+		a.history.length <= b.history.length &&
+		a.history.every((/** @type {unknown} */ move, /** @type {number} */ i) =>
+			same(move, b.history[i])
+		) &&
+		PLAYED_COUNTS.every((key) => {
+			const [was, now] = [a[key] ?? 0, b[key] ?? 0];
+			return isCount(was) && isCount(now) && now >= was;
+		})
+	);
+};
+/** @param {any} s the seconds a saved game's clock shows, when a whole number */
+const clockOf = (s) => (Number.isInteger(s.game.seconds) ? s.game.seconds : 0);
+/**
+ * @type {Rule} a saved game. One the other copy played on from this one's point, or only ran
+ * the clock of, wins, keeping the longer of the two clocks. One that only ran its clock here
+ * gives way to moves made there.
+ */
+const savedGame = (base, mine, theirs) => {
+	if (playedOn(mine, theirs))
+		return clockOf(mine) > clockOf(theirs)
+			? { ...theirs, game: { ...theirs.game, seconds: clockOf(mine) } }
+			: theirs;
+	return sameGame(base, mine) && !sameGame(base, theirs) ? theirs : kept(base, mine, theirs);
+};
 /** @type {Rule} the higher of two records */
 const highest = (base, mine, theirs) =>
 	same(base, mine) ? theirs : Math.max(mine ?? 0, theirs ?? 0);
@@ -271,7 +353,7 @@ export function mergeProfiles(base, mine, theirs) {
 		},
 		gift: pick('gift', kept),
 		tutorialDone: pick('tutorialDone', kept),
-		saved: pick('saved', kept),
+		saved: pick('saved', savedGame),
 		// Never lowered, even by a copy running a version from before resets were counted.
 		resets: Math.max(mine.resets, theirs.resets)
 	};

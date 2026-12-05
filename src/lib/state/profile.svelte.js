@@ -4,6 +4,7 @@ import {
 	dateKey,
 	defaultProfile,
 	mergeProfiles,
+	sameGame,
 	sanitizeProfile,
 	STORAGE_KEY
 } from '../game/profile.js';
@@ -21,6 +22,12 @@ let stored = null;
  * shows cannot bring progress back.
  */
 let retired = false;
+/**
+ * Called when another open copy's saved game replaces this copy's, told whether it is the same
+ * game with only its clock run on.
+ * @type {(clockOnly: boolean) => void}
+ */
+let onSavedGame = () => {};
 
 /** @param {string | null} text */
 function parse(text) {
@@ -71,8 +78,42 @@ function sync() {
 		return;
 	}
 	const base = parse(stored) ?? defaultProfile();
-	Object.assign(profile, mergeProfiles(base, $state.snapshot(profile), theirs));
+	const mine = $state.snapshot(profile);
+	const merged = mergeProfiles(base, mine, theirs);
+	Object.assign(profile, merged);
 	stored = current;
+	if (JSON.stringify(merged.saved) !== JSON.stringify(mine.saved))
+		onSavedGame(sameGame(merged.saved, mine.saved));
+}
+
+/**
+ * Sets what to do when another open copy's saved game replaces this copy's.
+ * @param {(clockOnly: boolean) => void} listener told whether only the game's clock changed
+ */
+export function whenSavedGameReplaced(listener) {
+	onSavedGame = listener;
+}
+
+/**
+ * The saved game in storage, read and checked as taking in another copy's changes reads it, or
+ * null when there is none or storage cannot be read.
+ */
+export function storedSave() {
+	try {
+		return parse(localStorage.getItem(STORAGE_KEY))?.saved ?? null;
+	} catch {
+		return null;
+	}
+}
+
+/** Takes in what other open copies saved, as when this copy comes back into view. */
+export function refresh() {
+	if (retired) return;
+	try {
+		sync();
+	} catch {
+		/* Storage is blocked: this copy keeps what it has. */
+	}
 }
 
 /** Stores the profile unless storage already holds it. */
@@ -99,12 +140,7 @@ export function persist() {
 }
 
 window.addEventListener('storage', (event) => {
-	if (event.key !== STORAGE_KEY || retired) return;
-	try {
-		sync();
-	} catch {
-		/* Storage is blocked: this copy keeps what it has. */
-	}
+	if (event.key === STORAGE_KEY) refresh();
 });
 
 /** @param {number} amount */
