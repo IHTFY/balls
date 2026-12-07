@@ -23,7 +23,8 @@ export default defineConfig(
 				projectService: {
 					defaultProject: 'jsconfig.json'
 				},
-				tsconfigRootDir: import.meta.dirname
+				tsconfigRootDir: import.meta.dirname,
+				extraFileExtensions: ['.svelte']
 			}
 		},
 		rules: {
@@ -42,19 +43,12 @@ export default defineConfig(
 		}
 	},
 	{
-		files: ['**/*.svelte.js'],
+		files: ['**/*.svelte', '**/*.svelte.js'],
 		languageOptions: { parserOptions: { parser: ts.parser } }
 	},
 	{
 		files: ['**/*.svelte'],
-		...ts.configs.disableTypeChecked,
 		rules: {
-			// TypeScript ignores JSDoc types in .svelte files without lang="ts", so type-aware rules
-			// see $props() and @type annotations as any; svelte-check covers types in .svelte files.
-			// New .svelte code therefore skips type-aware rules (no-floating-promises,
-			// no-misused-promises, no-unsafe-*, no-unnecessary-condition, switch-exhaustiveness-check,
-			// and type-aware SonarJS rules); tracked in #93.
-			...ts.configs.disableTypeChecked.rules,
 			// SonarJS flags Svelte 5 {@render snippet()} calls as using a void return value.
 			'sonarjs/no-use-of-empty-return-value': 'off',
 			// ban-ts-comment does not report @ts-nocheck inside <script>, while svelte-check honors it.
@@ -86,7 +80,7 @@ export default defineConfig(
 			]
 		}
 	},
-	// Existing strict-lint exceptions, tracked in #93 (48 files, 705 violations): listed by file
+	// Existing strict-lint exceptions, tracked in #93 (65 files, 1329 violations): listed by file
 	// with only the rules each breaks.
 	{
 		files: ['scripts/generate-icons.mjs'],
@@ -97,6 +91,11 @@ export default defineConfig(
 	{
 		files: ['src/App.svelte'],
 		rules: {
+			'@typescript-eslint/no-confusing-void-expression': 'off',
+			'@typescript-eslint/no-unnecessary-condition': 'off',
+			'@typescript-eslint/no-unsafe-argument': 'off',
+			'@typescript-eslint/no-unsafe-member-access': 'off',
+			'@typescript-eslint/no-unsafe-return': 'off',
 			'@typescript-eslint/no-unused-expressions': 'off',
 			complexity: 'off',
 			'max-depth': 'off',
@@ -290,18 +289,96 @@ export default defineConfig(
 		}
 	},
 	{
+		files: ['src/lib/ui/AdAside.svelte'],
+		rules: {
+			'@typescript-eslint/no-floating-promises': 'off',
+			'@typescript-eslint/no-unnecessary-condition': 'off',
+			'@typescript-eslint/no-unsafe-argument': 'off',
+			'@typescript-eslint/no-unsafe-assignment': 'off',
+			'@typescript-eslint/no-unsafe-call': 'off',
+			'@typescript-eslint/no-unsafe-member-access': 'off',
+			'@typescript-eslint/restrict-plus-operands': 'off'
+		}
+	},
+	{
 		files: ['src/lib/ui/Ambience.svelte'],
 		rules: {
+			'@typescript-eslint/no-confusing-void-expression': 'off',
+			'@typescript-eslint/no-unsafe-assignment': 'off',
+			'@typescript-eslint/no-unsafe-call': 'off',
+			'@typescript-eslint/no-unsafe-member-access': 'off',
 			complexity: 'off',
 			'max-depth': 'off',
-			'sonarjs/cognitive-complexity': 'off'
+			'sonarjs/cognitive-complexity': 'off',
+			'sonarjs/null-dereference': 'off'
+		}
+	},
+	{
+		files: ['src/lib/ui/Ball.svelte'],
+		rules: {
+			'@typescript-eslint/no-unsafe-assignment': 'off',
+			'@typescript-eslint/no-unsafe-member-access': 'off',
+			'@typescript-eslint/restrict-plus-operands': 'off'
 		}
 	},
 	{
 		files: ['src/lib/ui/Board.svelte'],
 		rules: {
+			'@typescript-eslint/no-confusing-void-expression': 'off',
+			'@typescript-eslint/no-unsafe-argument': 'off',
+			'@typescript-eslint/no-unsafe-assignment': 'off',
+			'@typescript-eslint/no-unsafe-call': 'off',
+			'@typescript-eslint/no-unsafe-member-access': 'off',
+			'@typescript-eslint/no-unsafe-return': 'off',
+			'@typescript-eslint/restrict-plus-operands': 'off',
+			'@typescript-eslint/restrict-template-expressions': 'off',
 			complexity: 'off',
-			'sonarjs/cognitive-complexity': 'off'
+			'sonarjs/cognitive-complexity': 'off',
+			'sonarjs/null-dereference': 'off'
+		}
+	},
+	{
+		files: ['src/lib/ui/Coin.svelte'],
+		rules: {
+			'@typescript-eslint/no-unsafe-assignment': 'off'
+		}
+	},
+	{
+		files: ['src/lib/ui/GiftDialog.svelte'],
+		rules: {
+			'@typescript-eslint/no-confusing-void-expression': 'off',
+			'@typescript-eslint/no-unnecessary-condition': 'off',
+			'@typescript-eslint/no-unsafe-argument': 'off',
+			'@typescript-eslint/no-unsafe-assignment': 'off',
+			'@typescript-eslint/no-unsafe-call': 'off',
+			'@typescript-eslint/no-unsafe-member-access': 'off',
+			'@typescript-eslint/restrict-plus-operands': 'off'
+		}
+	},
+	{
+		files: ['src/lib/ui/Home.svelte'],
+		rules: {
+			'@typescript-eslint/no-confusing-void-expression': 'off',
+			'@typescript-eslint/no-unsafe-call': 'off',
+			'@typescript-eslint/no-unsafe-member-access': 'off',
+			'@typescript-eslint/restrict-template-expressions': 'off'
+		}
+	},
+	{
+		files: ['src/lib/ui/HowTo.svelte'],
+		rules: {
+			'@typescript-eslint/no-confusing-void-expression': 'off',
+			'@typescript-eslint/no-unsafe-assignment': 'off',
+			'@typescript-eslint/no-unsafe-call': 'off',
+			'@typescript-eslint/no-unsafe-member-access': 'off',
+			'sonarjs/null-dereference': 'off'
+		}
+	},
+	{
+		files: ['src/lib/ui/Icon.svelte'],
+		rules: {
+			'@typescript-eslint/no-unsafe-assignment': 'off',
+			'@typescript-eslint/no-unsafe-member-access': 'off'
 		}
 	},
 	{
@@ -312,18 +389,43 @@ export default defineConfig(
 		}
 	},
 	{
+		files: ['src/lib/ui/LevelMap.svelte'],
+		rules: {
+			'@typescript-eslint/no-confusing-void-expression': 'off',
+			'@typescript-eslint/no-unnecessary-condition': 'off',
+			'@typescript-eslint/no-unsafe-argument': 'off',
+			'@typescript-eslint/no-unsafe-call': 'off',
+			'@typescript-eslint/no-unsafe-member-access': 'off',
+			'@typescript-eslint/restrict-template-expressions': 'off'
+		}
+	},
+	{
 		files: ['src/lib/ui/Modal.svelte'],
 		rules: {
+			'@typescript-eslint/no-unsafe-assignment': 'off',
+			'@typescript-eslint/no-unsafe-call': 'off',
+			'@typescript-eslint/no-unsafe-member-access': 'off',
+			'@typescript-eslint/no-unsafe-return': 'off',
+			'@typescript-eslint/restrict-template-expressions': 'off',
 			complexity: 'off',
 			'no-nested-ternary': 'off',
 			'sonarjs/cognitive-complexity': 'off',
 			'sonarjs/no-nested-conditional': 'off',
-			'sonarjs/no-unenclosed-multiline-block': 'off'
+			'sonarjs/no-unenclosed-multiline-block': 'off',
+			'sonarjs/null-dereference': 'off'
 		}
 	},
 	{
 		files: ['src/lib/ui/Play.svelte'],
 		rules: {
+			'@typescript-eslint/no-confusing-void-expression': 'off',
+			'@typescript-eslint/no-floating-promises': 'off',
+			'@typescript-eslint/no-unnecessary-condition': 'off',
+			'@typescript-eslint/no-unsafe-argument': 'off',
+			'@typescript-eslint/no-unsafe-assignment': 'off',
+			'@typescript-eslint/no-unsafe-call': 'off',
+			'@typescript-eslint/no-unsafe-member-access': 'off',
+			'@typescript-eslint/restrict-template-expressions': 'off',
 			complexity: 'off',
 			'no-nested-ternary': 'off',
 			'sonarjs/cognitive-complexity': 'off',
@@ -334,7 +436,91 @@ export default defineConfig(
 	{
 		files: ['src/lib/ui/PlayAd.svelte'],
 		rules: {
+			'@typescript-eslint/no-unsafe-assignment': 'off',
+			'@typescript-eslint/no-unsafe-call': 'off',
+			'@typescript-eslint/no-unsafe-member-access': 'off',
+			'@typescript-eslint/restrict-template-expressions': 'off',
 			complexity: 'off'
+		}
+	},
+	{
+		files: ['src/lib/ui/Results.svelte'],
+		rules: {
+			'@typescript-eslint/no-confusing-void-expression': 'off',
+			'@typescript-eslint/no-implied-eval': 'off',
+			'@typescript-eslint/no-unnecessary-condition': 'off',
+			'@typescript-eslint/no-unsafe-argument': 'off',
+			'@typescript-eslint/no-unsafe-assignment': 'off',
+			'@typescript-eslint/no-unsafe-call': 'off',
+			'@typescript-eslint/no-unsafe-member-access': 'off',
+			'@typescript-eslint/no-unsafe-return': 'off',
+			'@typescript-eslint/restrict-template-expressions': 'off'
+		}
+	},
+	{
+		files: ['src/lib/ui/RollingNumber.svelte'],
+		rules: {
+			'@typescript-eslint/no-floating-promises': 'off',
+			'@typescript-eslint/no-unsafe-argument': 'off',
+			'@typescript-eslint/no-unsafe-assignment': 'off',
+			'@typescript-eslint/no-unsafe-return': 'off'
+		}
+	},
+	{
+		files: ['src/lib/ui/Settings.svelte'],
+		rules: {
+			'@typescript-eslint/no-confusing-void-expression': 'off',
+			'@typescript-eslint/no-unnecessary-condition': 'off',
+			'@typescript-eslint/no-unsafe-member-access': 'off'
+		}
+	},
+	{
+		files: ['src/lib/ui/Shop.svelte'],
+		rules: {
+			'@typescript-eslint/no-confusing-void-expression': 'off',
+			'@typescript-eslint/no-unsafe-argument': 'off',
+			'@typescript-eslint/no-unsafe-assignment': 'off',
+			'@typescript-eslint/no-unsafe-call': 'off',
+			'@typescript-eslint/no-unsafe-member-access': 'off',
+			'@typescript-eslint/restrict-plus-operands': 'off',
+			'@typescript-eslint/restrict-template-expressions': 'off'
+		}
+	},
+	{
+		files: ['src/lib/ui/Stats.svelte'],
+		rules: {
+			'@typescript-eslint/no-confusing-void-expression': 'off',
+			'@typescript-eslint/no-unnecessary-condition': 'off',
+			'@typescript-eslint/restrict-template-expressions': 'off'
+		}
+	},
+	{
+		files: ['src/lib/ui/Toasts.svelte'],
+		rules: {
+			'@typescript-eslint/no-confusing-void-expression': 'off'
+		}
+	},
+	{
+		files: ['src/lib/ui/Trophies.svelte'],
+		rules: {
+			'@typescript-eslint/no-confusing-void-expression': 'off',
+			'@typescript-eslint/no-unsafe-call': 'off',
+			'@typescript-eslint/no-unsafe-member-access': 'off'
+		}
+	},
+	{
+		files: ['src/lib/ui/UpdatePrompt.svelte'],
+		rules: {
+			'@typescript-eslint/no-confusing-void-expression': 'off'
+		}
+	},
+	{
+		files: ['src/lib/ui/ZenPicker.svelte'],
+		rules: {
+			'@typescript-eslint/no-confusing-void-expression': 'off',
+			'@typescript-eslint/no-unsafe-argument': 'off',
+			'@typescript-eslint/no-unsafe-assignment': 'off',
+			'@typescript-eslint/no-unsafe-member-access': 'off'
 		}
 	},
 	{
