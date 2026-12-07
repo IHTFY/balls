@@ -1,7 +1,7 @@
 // Tracks whether the player has been inactive, so decorative loops can pause.
 
 /** Milliseconds without input before the app counts as idle. */
-export const IDLE_AFTER = 15000;
+const IDLE_AFTER = 15000;
 
 export const activity = $state({ idle: false });
 

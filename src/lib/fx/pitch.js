@@ -1,7 +1,7 @@
 // Which sprite sound plays, and how far it is shifted, for pitched effects. They are
 // rendered in C major (scripts/sounds/effects.py) and shifted into the key of the
 // music: steps count up the scale from the key's tonic.
-export const COLORS = 14;
+const COLORS = 14;
 // Picks and drops: C4 up a major scale over two octaves. Completions: one arpeggio
 // on each step of the scale from C5.
 const NOTES = 14;

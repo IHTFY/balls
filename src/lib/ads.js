@@ -8,12 +8,15 @@
 // they show.
 const LOADER = 'https://ihtfy.com/ads/v1.js';
 
-// The shared 300×250 display unit.
+/**
+ * The shared 300×250 display unit.
+ * @knipignore imported dynamically by tests/ads.test.js
+ */
 export const RESULT_AD_SLOT = '6470163205';
 
 // The sizes a result or home screen's ad may take, largest first: the first one
 // that fits below the screen's content is used.
-export const SCREEN_AD_SIZES = ['300x250', '320x100', '320x50'];
+const SCREEN_AD_SIZES = ['300x250', '320x100', '320x50'];
 
 // What an ad aside (AdAside.svelte) takes beyond its box: the 25 px Privacy row and
 // the 53 px between that row and the box, which keeps the box over 50 px from every
@@ -104,7 +107,10 @@ export function adFreeTokens() {
 	return tokens.size ? JSON.stringify([...tokens].sort()) : '';
 }
 
-/** Whether this browser holds an ad-free token, unchecked; the loader checks it. */
+/**
+ * Whether this browser holds an ad-free token, unchecked; the loader checks it.
+ * @knipignore imported dynamically by tests/ads.test.js
+ */
 export const mayBeAdFree = () => adFreeTokens() !== '';
 
 /**
