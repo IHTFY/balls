@@ -47,6 +47,10 @@ export default defineConfig(
 		languageOptions: { parserOptions: { parser: ts.parser } }
 	},
 	{
+		// Components get type information, but TypeScript reads their <script> as TS and ignores
+		// JSDoc types there (@type, @param, casts). Values typed only that way are any or
+		// unresolved, which causes many no-unsafe-* and restrict-* hits and can hide real ones.
+		// svelte-check does read the JSDoc and remains the type check for components. Tracked in #93.
 		files: ['**/*.svelte'],
 		rules: {
 			// SonarJS flags Svelte 5 {@render snippet()} calls as using a void return value.
@@ -80,7 +84,28 @@ export default defineConfig(
 			]
 		}
 	},
-	// Existing strict-lint exceptions, tracked in #93 (65 files, 1329 violations): listed by file
+	{
+		// TypeScript ignores the JSDoc type on these bind:this `let` declarations, so SonarJS sees
+		// undefined. Each element is read only after mount.
+		files: [
+			'src/lib/ui/Ambience.svelte',
+			'src/lib/ui/Board.svelte',
+			'src/lib/ui/HowTo.svelte',
+			'src/lib/ui/Modal.svelte'
+		],
+		rules: {
+			'sonarjs/null-dereference': 'off'
+		}
+	},
+	{
+		// TypeScript ignores the JSDoc `() => void` type on `fn`, so setTimeout(fn) looks like a
+		// string eval; every caller passes an arrow function.
+		files: ['src/lib/ui/Results.svelte'],
+		rules: {
+			'@typescript-eslint/no-implied-eval': 'off'
+		}
+	},
+	// Existing strict-lint exceptions, tracked in #93 (65 files, 1324 violations): listed by file
 	// with only the rules each breaks.
 	{
 		files: ['scripts/generate-icons.mjs'],
@@ -309,8 +334,7 @@ export default defineConfig(
 			'@typescript-eslint/no-unsafe-member-access': 'off',
 			complexity: 'off',
 			'max-depth': 'off',
-			'sonarjs/cognitive-complexity': 'off',
-			'sonarjs/null-dereference': 'off'
+			'sonarjs/cognitive-complexity': 'off'
 		}
 	},
 	{
@@ -333,8 +357,7 @@ export default defineConfig(
 			'@typescript-eslint/restrict-plus-operands': 'off',
 			'@typescript-eslint/restrict-template-expressions': 'off',
 			complexity: 'off',
-			'sonarjs/cognitive-complexity': 'off',
-			'sonarjs/null-dereference': 'off'
+			'sonarjs/cognitive-complexity': 'off'
 		}
 	},
 	{
@@ -370,8 +393,7 @@ export default defineConfig(
 			'@typescript-eslint/no-confusing-void-expression': 'off',
 			'@typescript-eslint/no-unsafe-assignment': 'off',
 			'@typescript-eslint/no-unsafe-call': 'off',
-			'@typescript-eslint/no-unsafe-member-access': 'off',
-			'sonarjs/null-dereference': 'off'
+			'@typescript-eslint/no-unsafe-member-access': 'off'
 		}
 	},
 	{
@@ -411,8 +433,7 @@ export default defineConfig(
 			'no-nested-ternary': 'off',
 			'sonarjs/cognitive-complexity': 'off',
 			'sonarjs/no-nested-conditional': 'off',
-			'sonarjs/no-unenclosed-multiline-block': 'off',
-			'sonarjs/null-dereference': 'off'
+			'sonarjs/no-unenclosed-multiline-block': 'off'
 		}
 	},
 	{
@@ -447,7 +468,6 @@ export default defineConfig(
 		files: ['src/lib/ui/Results.svelte'],
 		rules: {
 			'@typescript-eslint/no-confusing-void-expression': 'off',
-			'@typescript-eslint/no-implied-eval': 'off',
 			'@typescript-eslint/no-unnecessary-condition': 'off',
 			'@typescript-eslint/no-unsafe-argument': 'off',
 			'@typescript-eslint/no-unsafe-assignment': 'off',
