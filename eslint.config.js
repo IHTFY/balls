@@ -53,7 +53,7 @@ export default defineConfig(
 			// see $props() and @type annotations as any; svelte-check covers types in .svelte files.
 			// New .svelte code therefore skips type-aware rules (no-floating-promises,
 			// no-misused-promises, no-unsafe-*, no-unnecessary-condition, switch-exhaustiveness-check,
-			// and type-aware SonarJS rules); tracked in #ISSUE.
+			// and type-aware SonarJS rules); tracked in #93.
 			...ts.configs.disableTypeChecked.rules,
 			// SonarJS flags Svelte 5 {@render snippet()} calls as using a void return value.
 			'sonarjs/no-use-of-empty-return-value': 'off',
@@ -86,7 +86,7 @@ export default defineConfig(
 			]
 		}
 	},
-	// Existing strict-lint exceptions, tracked in #ISSUE (48 files, 705 violations): listed by file
+	// Existing strict-lint exceptions, tracked in #93 (48 files, 705 violations): listed by file
 	// with only the rules each breaks.
 	{
 		files: ['scripts/generate-icons.mjs'],
