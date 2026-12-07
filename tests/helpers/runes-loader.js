@@ -23,7 +23,8 @@ const values = new Map();
 Object.defineProperty(globalThis, 'localStorage', {
 	value: {
 		getItem: (/** @type {string} */ key) => values.get(key) ?? null,
-		setItem: (/** @type {string} */ key, /** @type {string} */ value) => values.set(key, value),
+		setItem: (/** @type {string} */ key, /** @type {string | number} */ value) =>
+			values.set(key, String(value)),
 		removeItem: (/** @type {string} */ key) => values.delete(key)
 	},
 	configurable: true

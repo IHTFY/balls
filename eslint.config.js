@@ -51,12 +51,14 @@ export default defineConfig(
 		rules: {
 			// TypeScript ignores JSDoc types in .svelte files without lang="ts", so type-aware rules
 			// see $props() and @type annotations as any; svelte-check covers types in .svelte files.
+			// New .svelte code therefore skips type-aware rules (no-floating-promises,
+			// no-misused-promises, no-unsafe-*, no-unnecessary-condition, switch-exhaustiveness-check,
+			// and type-aware SonarJS rules); tracked in #ISSUE.
 			...ts.configs.disableTypeChecked.rules,
-			'@typescript-eslint/switch-exhaustiveness-check': 'off',
 			// SonarJS flags Svelte 5 {@render snippet()} calls as using a void return value.
 			'sonarjs/no-use-of-empty-return-value': 'off',
-			// SonarJS does not see template bind:this assignments and flags bound elements as null.
-			'sonarjs/null-dereference': 'off'
+			// ban-ts-comment does not report @ts-nocheck inside <script>, while svelte-check honors it.
+			'no-warning-comments': ['error', { terms: ['@ts-nocheck'], location: 'anywhere' }]
 		}
 	},
 	{
@@ -77,10 +79,15 @@ export default defineConfig(
 	{
 		files: ['tests/**/*.js'],
 		rules: {
-			'@typescript-eslint/no-non-null-assertion': 'off'
+			'@typescript-eslint/no-non-null-assertion': 'off',
+			'@typescript-eslint/no-floating-promises': [
+				'error',
+				{ allowForKnownSafeCalls: [{ from: 'package', package: 'node:test', name: 'test' }] }
+			]
 		}
 	},
-	// Existing strict-lint exceptions, tracked in #ISSUE: listed by file with only the rules each breaks.
+	// Existing strict-lint exceptions, tracked in #ISSUE (48 files, 705 violations): listed by file
+	// with only the rules each breaks.
 	{
 		files: ['scripts/generate-icons.mjs'],
 		rules: {
@@ -440,14 +447,12 @@ export default defineConfig(
 	{
 		files: ['tests/csp.test.js'],
 		rules: {
-			'@typescript-eslint/no-floating-promises': 'off',
 			'sonarjs/prefer-regexp-exec': 'off'
 		}
 	},
 	{
 		files: ['tests/layout.test.js'],
 		rules: {
-			'@typescript-eslint/no-floating-promises': 'off',
 			'@typescript-eslint/restrict-template-expressions': 'off',
 			complexity: 'off',
 			'max-depth': 'off',
@@ -457,7 +462,6 @@ export default defineConfig(
 	{
 		files: ['tests/logic.test.js'],
 		rules: {
-			'@typescript-eslint/no-floating-promises': 'off',
 			'@typescript-eslint/no-unnecessary-condition': 'off',
 			'@typescript-eslint/restrict-template-expressions': 'off',
 			complexity: 'off',
@@ -468,7 +472,6 @@ export default defineConfig(
 	{
 		files: ['tests/particles.test.js'],
 		rules: {
-			'@typescript-eslint/no-floating-promises': 'off',
 			'@typescript-eslint/no-unsafe-assignment': 'off',
 			'@typescript-eslint/no-unsafe-call': 'off',
 			'@typescript-eslint/no-unsafe-member-access': 'off',
@@ -480,7 +483,6 @@ export default defineConfig(
 	{
 		files: ['tests/profile.test.js'],
 		rules: {
-			'@typescript-eslint/no-floating-promises': 'off',
 			'@typescript-eslint/restrict-template-expressions': 'off'
 		}
 	},
@@ -488,7 +490,6 @@ export default defineConfig(
 		files: ['tests/session.test.js'],
 		rules: {
 			'@typescript-eslint/no-confusing-void-expression': 'off',
-			'@typescript-eslint/no-floating-promises': 'off',
 			'@typescript-eslint/no-unnecessary-condition': 'off',
 			'@typescript-eslint/no-unsafe-member-access': 'off',
 			complexity: 'off',
@@ -499,7 +500,6 @@ export default defineConfig(
 	{
 		files: ['tests/sound.test.js'],
 		rules: {
-			'@typescript-eslint/no-floating-promises': 'off',
 			'@typescript-eslint/no-unsafe-assignment': 'off',
 			'@typescript-eslint/restrict-template-expressions': 'off',
 			'max-depth': 'off'
@@ -508,7 +508,6 @@ export default defineConfig(
 	{
 		files: ['tests/storage-reset.test.js'],
 		rules: {
-			'@typescript-eslint/no-floating-promises': 'off',
 			'@typescript-eslint/no-unsafe-member-access': 'off',
 			'@typescript-eslint/no-unsafe-return': 'off'
 		}
@@ -517,7 +516,6 @@ export default defineConfig(
 		files: ['tests/storage.test.js'],
 		rules: {
 			'@typescript-eslint/no-confusing-void-expression': 'off',
-			'@typescript-eslint/no-floating-promises': 'off',
 			'@typescript-eslint/no-unsafe-assignment': 'off',
 			'@typescript-eslint/no-unsafe-member-access': 'off',
 			'@typescript-eslint/no-unsafe-return': 'off',
