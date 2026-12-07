@@ -73,15 +73,11 @@
 		return () => timers.forEach(clearTimeout);
 	});
 
-	const heading = $derived(
-		blitz
-			? 'Time’s up!'
-			: result.stars === 3
-				? ['Perfect!', 'Brilliant!', 'Superb!'][result.moves % 3]
-				: result.stars === 2
-					? 'Great job!'
-					: 'Solved!'
-	);
+	const heading = $derived.by(() => {
+		if (blitz) return 'Time’s up!';
+		if (result.stars === 3) return ['Perfect!', 'Brilliant!', 'Superb!'][result.moves % 3];
+		return result.stars === 2 ? 'Great job!' : 'Solved!';
+	});
 
 	async function share() {
 		const stars = '⭐'.repeat(result.stars) + '☆'.repeat(3 - result.stars);

@@ -83,12 +83,6 @@ export default defineConfig(
 	// eslint-disable-next-line sonarjs/todo-tag -- placeholder until the tracking issue number is filled in
 	// TODO(strict-lint issue): existing violators, listed by file with only the rules each breaks.
 	{
-		files: ['playwright.config.js'],
-		rules: {
-			'@typescript-eslint/restrict-template-expressions': 'off'
-		}
-	},
-	{
 		files: ['scripts/generate-icons.mjs'],
 		rules: {
 			'@typescript-eslint/restrict-template-expressions': 'off'
@@ -140,18 +134,6 @@ export default defineConfig(
 			'no-nested-ternary': 'off',
 			'sonarjs/cognitive-complexity': 'off',
 			'sonarjs/no-nested-conditional': 'off'
-		}
-	},
-	{
-		files: ['src/lib/fx/pitch.js'],
-		rules: {
-			'@typescript-eslint/restrict-template-expressions': 'off'
-		}
-	},
-	{
-		files: ['src/lib/game/format.js'],
-		rules: {
-			'@typescript-eslint/restrict-template-expressions': 'off'
 		}
 	},
 	{
@@ -294,12 +276,6 @@ export default defineConfig(
 		}
 	},
 	{
-		files: ['src/lib/state/toasts.svelte.js'],
-		rules: {
-			'@typescript-eslint/no-confusing-void-expression': 'off'
-		}
-	},
-	{
 		files: ['src/lib/state/updates.svelte.js'],
 		rules: {
 			'@typescript-eslint/no-confusing-void-expression': 'off',
@@ -320,12 +296,6 @@ export default defineConfig(
 		rules: {
 			complexity: 'off',
 			'sonarjs/cognitive-complexity': 'off'
-		}
-	},
-	{
-		files: ['src/lib/ui/HowTo.svelte'],
-		rules: {
-			'sonarjs/no-nested-assignment': 'off'
 		}
 	},
 	{
@@ -359,20 +329,6 @@ export default defineConfig(
 		files: ['src/lib/ui/PlayAd.svelte'],
 		rules: {
 			complexity: 'off'
-		}
-	},
-	{
-		files: ['src/lib/ui/Results.svelte'],
-		rules: {
-			'no-nested-ternary': 'off',
-			'sonarjs/no-nested-conditional': 'off'
-		}
-	},
-	{
-		files: ['src/lib/ui/Settings.svelte'],
-		rules: {
-			'no-nested-ternary': 'off',
-			'sonarjs/no-nested-conditional': 'off'
 		}
 	},
 	{
@@ -487,13 +443,6 @@ export default defineConfig(
 		rules: {
 			'@typescript-eslint/no-floating-promises': 'off',
 			'sonarjs/prefer-regexp-exec': 'off'
-		}
-	},
-	{
-		files: ['tests/helpers/runes-loader.js'],
-		rules: {
-			'@typescript-eslint/no-base-to-string': 'off',
-			'@typescript-eslint/no-unnecessary-type-conversion': 'off'
 		}
 	},
 	{

@@ -146,7 +146,13 @@
 			></button>
 		{/each}
 	</div>
-	<button class="primary next" onclick={() => (last ? (nav.dialog = '') : show(page + 1))}>
+	<button
+		class="primary next"
+		onclick={() => {
+			if (last) nav.dialog = '';
+			else show(page + 1);
+		}}
+	>
 		{last ? 'Let’s play!' : 'Next'}
 	</button>
 </Modal>
