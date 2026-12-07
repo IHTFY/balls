@@ -60,7 +60,7 @@
 			class:blocked={o.mark === 'no'}
 		>
 			{#each colors as c, i (i)}
-				<Ball color={c} {skin} size={BALL} hidden={o.hidden && i < colors.length - 1} />
+				<Ball color={c} {skin} size={BALL} hidden={Boolean(o.hidden) && i < colors.length - 1} />
 			{/each}
 		</span>
 	</span>

@@ -45,7 +45,12 @@
 					{#each rack(p.spec) as tube, t (t)}
 						<span class="tube">
 							{#each tube as color, j (j)}
-								<Ball {color} {skin} size={9} hidden={p.spec.mystery && j < tube.length - 1} />
+								<Ball
+									{color}
+									{skin}
+									size={9}
+									hidden={Boolean(p.spec.mystery) && j < tube.length - 1}
+								/>
 							{/each}
 						</span>
 					{/each}
