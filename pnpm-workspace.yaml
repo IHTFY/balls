@@ -4,5 +4,3 @@ overrides:
 auditConfig:
   ignoreGhsas:
     - GHSA-gcqx-w48m-w2h4
-minimumReleaseAgeExclude:
-  - knip@6.53.0

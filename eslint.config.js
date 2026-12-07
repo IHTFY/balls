@@ -80,8 +80,7 @@ export default defineConfig(
 			'@typescript-eslint/no-non-null-assertion': 'off'
 		}
 	},
-	// eslint-disable-next-line sonarjs/todo-tag -- placeholder until the tracking issue number is filled in
-	// TODO(strict-lint issue): existing violators, listed by file with only the rules each breaks.
+	// Existing strict-lint exceptions, tracked in #ISSUE: listed by file with only the rules each breaks.
 	{
 		files: ['scripts/generate-icons.mjs'],
 		rules: {
