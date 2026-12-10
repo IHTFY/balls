@@ -40,6 +40,8 @@ import { resumeBoard } from '../game/snapshot.js';
  * @property {number} hintsUsed
  * @property {number} tubesAdded
  * @property {number} bestCombo
+ * @property {number} [combo]
+ * @property {number | null} [lastComplete]
  */
 
 /** Two tube completions this many moves apart or closer build a combo. */
@@ -308,7 +310,9 @@ export class Game {
 			undos: this.undos,
 			hintsUsed: this.hintsUsed,
 			tubesAdded: this.tubesAdded,
-			bestCombo: this.bestCombo
+			bestCombo: this.bestCombo,
+			combo: this.combo,
+			lastComplete: Number.isFinite(this.lastComplete) ? this.lastComplete : null
 		};
 	}
 
@@ -331,6 +335,16 @@ export class Game {
 		this.undos = s.undos;
 		this.hintsUsed = s.hintsUsed;
 		this.bestCombo = s.bestCombo;
+		// Older saves omit active-combo state; keep valid active streaks and fall back otherwise.
+		const hasActiveCombo =
+			Number.isInteger(s.combo) &&
+			s.combo > 0 &&
+			s.combo <= s.bestCombo &&
+			Number.isInteger(s.lastComplete) &&
+			s.lastComplete >= 0 &&
+			s.lastComplete <= s.moves;
+		this.combo = hasActiveCombo ? s.combo : 0;
+		this.lastComplete = hasActiveCombo ? s.lastComplete : -Infinity;
 		this.won = isSolved(this.colorTubes, this.capacity);
 		return !this.won;
 	}

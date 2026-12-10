@@ -668,12 +668,30 @@ test('Blitz points stop at the maximum lifetime score', async (t) => {
 	assert.equal(profile.score, MAX_SCORE);
 });
 
-test('a save triggered by the move event keeps the combo earned on that move', async () => {
+test('a save triggered by the move event keeps the combo earned on that move and continues it on resume', async () => {
+	// Baseline: uninterrupted play through Mystery level 18.
 	resetProfile();
 	startLevel(18);
 	await settle();
 	const solution = solve(game.colorTubes, game.capacity);
 	assert.equal(solution.status, 'solved');
+	const stopBaseline = game.on((event) => {
+		if (event.type === 'win') finish(event.version);
+	});
+	for (const [from, to] of solution.moves) {
+		game.tap(from);
+		game.tap(to);
+	}
+	stopBaseline();
+	const uninterruptedCombo = game.bestCombo;
+	const uninterruptedTotal = session.result?.total;
+	const uninterruptedLines = session.result?.lines;
+	assert.ok(uninterruptedCombo >= 2, 'expected a combo in the uninterrupted run');
+
+	// Resumed run: save on move, switch away right before the final move, resume, and finish.
+	resetProfile();
+	startLevel(18);
+	await settle();
 	let savedCombo = 0;
 	let sawWin = false;
 	const stop = game.on((event) => {
@@ -685,7 +703,6 @@ test('a save triggered by the move event keeps the combo earned on that move', a
 			finish(event.version);
 		}
 	});
-	// Play through the penultimate move (which raises bestCombo to 5 on Mystery level 18).
 	const split = solution.moves.length - 1;
 	for (let i = 0; i < split; i++) {
 		const [from, to] = solution.moves[i];
@@ -693,15 +710,13 @@ test('a save triggered by the move event keeps the combo earned on that move', a
 		game.tap(to);
 	}
 	assert.equal(sawWin, false);
-	assert.ok(game.bestCombo >= 2, 'expected a combo before the final move');
 	assert.equal(savedCombo, game.bestCombo, 'move-event save must include the updated bestCombo');
-	const expectedBestCombo = game.bestCombo;
+	const preReloadBest = game.bestCombo;
 
-	// Reload by switching away and resuming the saved level before the final move.
 	startDaily();
 	startLevel(18);
 	assert.equal(session.loading, false, 'the saved level must resume');
-	assert.equal(game.bestCombo, expectedBestCombo);
+	assert.equal(game.bestCombo, preReloadBest);
 
 	const [lastFrom, lastTo] = solution.moves[split];
 	game.tap(lastFrom);
@@ -709,8 +724,30 @@ test('a save triggered by the move event keeps the combo earned on that move', a
 	stop();
 	assert.equal(sawWin, true);
 	assert.equal(profile.saved, null, 'finishing the resumed board clears the saved game');
-	assert.ok(
-		session.result?.lines.some((line) => line.label === `Combo ×${expectedBestCombo}`),
-		'results must award the combo earned before reload'
-	);
+	assert.equal(game.bestCombo, uninterruptedCombo);
+	assert.equal(session.result?.total, uninterruptedTotal);
+	assert.deepEqual(session.result?.lines, uninterruptedLines);
+});
+
+test('older saves without active combo fields still resume and keep bestCombo', async () => {
+	resetProfile();
+	startLevel(18);
+	await settle();
+	const solution = solve(game.colorTubes, game.capacity);
+	assert.equal(solution.status, 'solved');
+	for (let i = 0; i < solution.moves.length - 1; i++) {
+		const [from, to] = solution.moves[i];
+		game.tap(from);
+		game.tap(to);
+	}
+	save();
+	const legacy = /** @type {any} */ (profile.saved);
+	const expectedBest = legacy.game.bestCombo;
+	delete legacy.game.combo;
+	delete legacy.game.lastComplete;
+	startDaily();
+	startLevel(18);
+	assert.equal(session.loading, false);
+	assert.equal(game.bestCombo, expectedBest);
+	assert.equal(game.combo, 0);
 });
