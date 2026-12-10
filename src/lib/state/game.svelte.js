@@ -243,17 +243,22 @@ export class Game {
 		this.deadEnd = false;
 		this.version++;
 
-		this.emit({ type: 'move', from, to, balls });
-		if (revealed) this.emit({ type: 'reveal', tube: from });
-		if (sealed) this.emit({ type: 'reveal', tube: to });
-		if (this.isComplete(to)) {
+		const completed = this.isComplete(to);
+		if (completed) {
 			this.combo = this.moves - this.lastComplete <= COMBO_WINDOW + count ? this.combo + 1 : 1;
 			this.lastComplete = this.moves;
 			this.bestCombo = Math.max(this.bestCombo, this.combo);
+		}
+		const won = isSolved(this.colorTubes, this.capacity);
+		if (won) this.won = true;
+
+		this.emit({ type: 'move', from, to, balls });
+		if (revealed) this.emit({ type: 'reveal', tube: from });
+		if (sealed) this.emit({ type: 'reveal', tube: to });
+		if (completed) {
 			this.emit({ type: 'complete', tube: to, color: balls[0].color, combo: this.combo });
 		}
-		if (isSolved(this.colorTubes, this.capacity)) {
-			this.won = true;
+		if (won) {
 			this.emit({ type: 'win', version: this.version });
 		}
 	}
