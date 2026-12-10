@@ -1,7 +1,7 @@
 // Which sprite sound plays, and how far it is shifted, for pitched effects. They are
 // rendered in C major (scripts/sounds/effects.py) and shifted into the key of the
 // music: steps count up the scale from the key's tonic.
-export const COLORS = 14;
+const COLORS = 14;
 // Picks and drops: C4 up a major scale over two octaves. Completions: one arpeggio
 // on each step of the scale from C5.
 const NOTES = 14;
@@ -33,7 +33,7 @@ export function ballNote(kind, step) {
 	let octaves = 0;
 	for (; index >= NOTES; index -= 7) octaves++;
 	for (; index < 0; index += 7) octaves--;
-	return { name: `${kind}${index}`, cents: octaves * 1200 };
+	return { name: `${kind}${String(index)}`, cents: octaves * 1200 };
 }
 
 /**
@@ -45,5 +45,9 @@ export function completeNote(combo, tonic) {
 	const step = tonic + Math.min(Math.max(combo, 1), MAX_COMBO) - 1;
 	const index = ((step % 7) + 7) % 7;
 	const octaves = Math.floor(step / 7);
-	return { name: `complete${index}`, chime: `chime${index}`, cents: octaves * 1200 };
+	return {
+		name: `complete${String(index)}`,
+		chime: `chime${String(index)}`,
+		cents: octaves * 1200
+	};
 }

@@ -28,7 +28,7 @@ const CHAPTERS = [
 	'Infinity Lab'
 ];
 /** Chapters with a name of their own; after these the last one repeats with a number. */
-export const NAMED_CHAPTERS = CHAPTERS.length;
+const NAMED_CHAPTERS = CHAPTERS.length;
 
 /** @param {number} level */
 export const chapterOf = (level) => Math.floor((level - 1) / LEVELS_PER_CHAPTER);

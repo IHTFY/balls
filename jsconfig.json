@@ -11,6 +11,9 @@
 		"allowJs": true,
 		"checkJs": true,
 		"strict": true,
+		"exactOptionalPropertyTypes": true,
+		"noFallthroughCasesInSwitch": true,
+		"noImplicitOverride": true,
 		"noEmit": true,
 		"skipLibCheck": true,
 		"forceConsistentCasingInFileNames": true

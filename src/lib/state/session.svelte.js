@@ -341,7 +341,7 @@ export function finish(version = game.version) {
 		rankBefore,
 		rankAfter: rankFor(profile.score),
 		trophies,
-		streak,
+		...(streak === undefined ? {} : { streak }),
 		ended: Date.now()
 	};
 	session.lastEnded = session.result.ended;

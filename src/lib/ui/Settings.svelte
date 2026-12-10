@@ -77,17 +77,21 @@
 		location.reload();
 	}
 
+	const UPDATE_STATUS = {
+		'': '',
+		current: 'You have the latest version.',
+		offline: 'You’re offline. The game still works; updates can wait.',
+		failed: 'Couldn’t check for updates. Try again later.'
+	};
+
 	const updateStatus = $derived(
-		updates.waiting
-			? 'A new version is downloaded and ready.'
-			: updates.lastCheck === 'current'
-				? 'You have the latest version.'
-				: updates.lastCheck === 'offline'
-					? 'You’re offline. The game still works; updates can wait.'
-					: updates.lastCheck === 'failed'
-						? 'Couldn’t check for updates. Try again later.'
-						: ''
+		updates.waiting ? 'A new version is downloaded and ready.' : UPDATE_STATUS[updates.lastCheck]
 	);
+
+	const updateButtonLabel = $derived.by(() => {
+		if (updates.waiting) return 'Install';
+		return updates.checking ? 'Checking…' : 'Check';
+	});
 </script>
 
 <Modal title="Settings" onclose={() => (nav.dialog = '')}>
@@ -129,7 +133,7 @@
 				aria-label={updates.waiting ? 'Install update' : 'Check for updates'}
 				onclick={() => (updates.waiting ? updates.apply() : updates.check())}
 			>
-				{updates.waiting ? 'Install' : updates.checking ? 'Checking…' : 'Check'}
+				{updateButtonLabel}
 			</button>
 		</div>
 		{#if install.prompt && !install.installed}

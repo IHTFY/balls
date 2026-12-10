@@ -10,7 +10,9 @@ let nextId = 0;
 export function notify(toast) {
 	const id = nextId++;
 	toasts.push({ ...toast, id });
-	setTimeout(() => dismiss(id), 3800);
+	setTimeout(() => {
+		dismiss(id);
+	}, 3800);
 }
 
 /** @param {number} id */
