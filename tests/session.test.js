@@ -683,9 +683,10 @@ test('a save triggered by the move event keeps the combo earned on that move and
 		game.tap(to);
 	}
 	stopBaseline();
+	assert.ok(session.result, 'uninterrupted play must produce a result');
 	const uninterruptedCombo = game.bestCombo;
-	const uninterruptedTotal = session.result?.total;
-	const uninterruptedLines = session.result?.lines;
+	const uninterruptedScore = session.result.score;
+	const uninterruptedLines = session.result.lines;
 	assert.ok(uninterruptedCombo >= 2, 'expected a combo in the uninterrupted run');
 
 	// Resumed run: save on move, switch away right before the final move, resume, and finish.
@@ -724,12 +725,13 @@ test('a save triggered by the move event keeps the combo earned on that move and
 	stop();
 	assert.equal(sawWin, true);
 	assert.equal(profile.saved, null, 'finishing the resumed board clears the saved game');
+	assert.ok(session.result, 'resumed play must produce a result');
 	assert.equal(game.bestCombo, uninterruptedCombo);
-	assert.equal(session.result?.total, uninterruptedTotal);
-	assert.deepEqual(session.result?.lines, uninterruptedLines);
+	assert.equal(session.result.score, uninterruptedScore);
+	assert.deepEqual(session.result.lines, uninterruptedLines);
 });
 
-test('older saves without active combo fields still resume and keep bestCombo', async () => {
+test('older or inconsistent active combo fields fall back cleanly on resume', async () => {
 	resetProfile();
 	startLevel(18);
 	await settle();
@@ -749,5 +751,19 @@ test('older saves without active combo fields still resume and keep bestCombo', 
 	startLevel(18);
 	assert.equal(session.loading, false);
 	assert.equal(game.bestCombo, expectedBest);
+	assert.equal(game.combo, 0);
+
+	// Empty history with forged active combo fields must not seed a streak.
+	resetProfile();
+	startLevel(1);
+	await settle();
+	save();
+	const forged = /** @type {any} */ (profile.saved);
+	forged.game.bestCombo = 1;
+	forged.game.combo = 1;
+	forged.game.lastComplete = 0;
+	startDaily();
+	startLevel(1);
+	assert.equal(session.loading, false);
 	assert.equal(game.combo, 0);
 });

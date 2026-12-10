@@ -336,12 +336,19 @@ export class Game {
 		this.hintsUsed = s.hintsUsed;
 		this.bestCombo = s.bestCombo;
 		// Older saves omit active-combo state; keep valid active streaks and fall back otherwise.
+		const completedTubes = board.tubes.filter((t) =>
+			isTubeComplete(
+				t.map((b) => b.color),
+				s.capacity
+			)
+		).length;
 		const hasActiveCombo =
 			Number.isInteger(s.combo) &&
 			s.combo > 0 &&
 			s.combo <= s.bestCombo &&
+			s.combo <= completedTubes &&
 			Number.isInteger(s.lastComplete) &&
-			s.lastComplete >= 0 &&
+			s.lastComplete > 0 &&
 			s.lastComplete <= s.moves;
 		this.combo = hasActiveCombo ? s.combo : 0;
 		this.lastComplete = hasActiveCombo ? s.lastComplete : -Infinity;
