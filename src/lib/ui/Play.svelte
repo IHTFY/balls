@@ -454,16 +454,15 @@
 			if (!breakNext) return next();
 			const { result } = session;
 			breakThen({
+				// The phone's back button works under an ad, so the player may have left.
+				here: () => session.result === result && nav.screen === 'play',
 				pause: () => {
 					silenceForAd(true);
 					// So no key press reaches the button under the ad.
 					/** @type {HTMLElement | null} */ (document.activeElement)?.blur();
 				},
 				resume: () => silenceForAd(false),
-				// The phone's back button works under an ad, so the player may have left.
-				go: () => {
-					if (session.result === result && nav.screen === 'play') next();
-				}
+				go: next
 			});
 		}}
 		onreplay={() => {

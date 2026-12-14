@@ -473,6 +473,7 @@ const game = () => {
 	const log = [];
 	return {
 		log,
+		here: () => true,
 		pause: () => log.push('pause'),
 		resume: () => log.push('resume'),
 		go: () => log.push('go')
@@ -538,18 +539,31 @@ test('a break that shows no ad goes on without pausing', async () => {
 	assert.deepEqual(g.log, ['go']);
 });
 
+/** A click on the game, on a button or beside one; true when the game received it. */
+function click(button = true) {
+	const event = new Event('click', { cancelable: true });
+	const target = { closest: (/** @type {string} */ s) => (s === '#app' || button ? {} : null) };
+	Object.defineProperty(event, 'target', { value: target });
+	let received = true;
+	event.stopPropagation = () => (received = false);
+	events.dispatchEvent(event);
+	return received;
+}
+
 test('when the ad does not cover the game, a later button press takes over', async () => {
 	const ads = breakLoader();
 	const { breakThen } = await loadAds();
 	const g = game();
 	now = 5000;
 	breakThen(g);
+	assert.equal(click(), false, 'no other button works while Google answers');
 	ads.ask.beforeAd();
-	now = 5500;
-	events.dispatchEvent(new Event('click'));
-	assert.deepEqual(g.log, ['pause']);
+	now = 6900;
+	assert.equal(click(), false);
 	now = 7000;
-	events.dispatchEvent(new Event('click'));
+	click(false);
+	assert.deepEqual(g.log, ['pause']);
+	assert.equal(click(), true);
 	assert.deepEqual(g.log, ['pause', 'resume']);
 	ads.ask.afterAd();
 	ads.finish?.(true);
@@ -558,6 +572,27 @@ test('when the ad does not cover the game, a later button press takes over', asy
 	ads.ready = false;
 	breakThen(g);
 	assert.deepEqual(g.log, ['pause', 'resume', 'go']);
+});
+
+test('a player who left before the ad started gets none', async () => {
+	const ads = breakLoader();
+	const { breakThen } = await loadAds();
+	const g = { ...game(), here: () => false };
+	breakThen(g);
+	assert.equal(ads.ask.beforeAd(), false);
+	ads.finish?.(false);
+	await tick();
+	assert.deepEqual(g.log, []);
+	assert.equal(click(), true);
+});
+
+test('a blocker that answers with an empty loader does not break the sound setting', async () => {
+	const { showAd, setAdSound } = await loadAds();
+	Object.assign(globalThis, { ihtfyAds: undefined });
+	const shows = showAd(box(), 'a');
+	added[0].dispatchEvent(new Event('load'));
+	await assert.rejects(shows);
+	setAdSound(false);
 });
 
 test('the results screen gets no box where a full-screen ad may follow', async () => {

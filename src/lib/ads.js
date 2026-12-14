@@ -175,7 +175,7 @@ let preparing = false;
 
 function prepareBreaks() {
 	preparing = true;
-	/** @type {any} */ (window).ihtfyAds.prepareBreaks?.({ sound: soundOn });
+	/** @type {any} */ (window).ihtfyAds?.prepareBreaks?.({ sound: soundOn });
 }
 
 /** Tells the ads whether the game's sound is on, so a muted game gets no loud ad. */
@@ -188,44 +188,48 @@ export function setAdSound(/** @type {boolean} */ on) {
 export const breakDue = () => /** @type {any} */ (window).ihtfyAds?.breakReady?.() ?? false;
 
 // An ad blocker can hide the ad once it has started, leaving the game in view and waiting.
-// A press of a game button this long after the start shows that; a double tap is faster.
+// A press of a game button this long after the start shows that.
 const AD_COVERS_MS = 2000;
 let onBreak = false;
 
 /**
  * Shows a full-screen ad, if one is ready, and then calls `go`; with none it calls it at once.
- * `pause` runs as the ad starts and `resume` as it ends. Further calls while it waits do
- * nothing. If the ad turns out not to cover the game, the next button pressed ends the wait
+ * `pause` runs as the ad starts and `resume` as it ends. If the player has left by then
+ * (`here` is false), the ad is refused, or `go` is skipped. Until the ad covers the game, the
+ * game takes no clicks. If it turns out not to cover it, the next button pressed ends the wait
  * and does its own work instead of `go`.
- * @param {{ pause: () => void, resume: () => void, go: () => void }} game
+ * @param {{ here: () => boolean, pause: () => void, resume: () => void, go: () => void }} game
  */
-export function breakThen({ pause, resume, go }) {
+export function breakThen({ here, pause, resume, go }) {
 	if (onBreak) return;
 	if (!breakDue()) return go();
 	onBreak = true;
 	let over = false;
 	/** @type {number | undefined} */
 	let started;
-	const uncovered = () => {
-		if (performance.now() - /** @type {number} */ (started) >= AD_COVERS_MS) end(() => {});
-	};
-	const end = (then = go) => {
+	const end = (moveOn = true) => {
 		if (over) return;
 		over = true;
 		onBreak = false;
-		if (started !== undefined) {
-			removeEventListener('click', uncovered, true);
-			resume();
-		}
-		then();
+		removeEventListener('click', onClick, { capture: true });
+		if (started !== undefined) resume();
+		if (moveOn && here()) go();
 	};
+	const onClick = (/** @type {Event} */ event) => {
+		const target = /** @type {Element} */ (event.target);
+		if (!target.closest('#app')) return;
+		if (started === undefined || performance.now() - started < AD_COVERS_MS)
+			event.stopPropagation();
+		else if (target.closest('button')) end(false);
+	};
+	addEventListener('click', onClick, { capture: true });
 	/** @type {any} */ (window).ihtfyAds
 		.adBreak({
 			type: 'next',
 			name: 'next-level',
 			beforeAd() {
+				if (!here()) return false;
 				started = performance.now();
-				addEventListener('click', uncovered, true);
 				pause();
 			},
 			afterAd: () => end()
