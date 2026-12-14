@@ -42,13 +42,16 @@ export function fitAdSize(space, across = Infinity) {
  * dialogs: the level map, shop, trophies, and stats scroll, so their ad would sit
  * below the fold; settings and help are dialogs. A visitor who bought ad-free
  * gets none, and neither does the results screen while the ad beside the puzzle
- * is on screen: one ad at a time.
+ * is on screen or a full-screen ad may follow: one ad at a time.
  * @param {string} screen
- * @param {{ buyer: boolean, played: boolean, covered?: boolean, beside?: boolean }} state `covered`: a dialog or the gift button is over the screen; `beside`: the play ad is beside the puzzle
+ * @param {{ buyer: boolean, played: boolean, covered?: boolean, beside?: boolean, breakNext?: boolean }} state `covered`: a dialog or the gift button is over the screen; `beside`: the play ad is beside the puzzle; `breakNext`: a full-screen ad may come after this screen
  */
-export function adForScreen(screen, { buyer, played, covered = false, beside = false }) {
+export function adForScreen(
+	screen,
+	{ buyer, played, covered = false, beside = false, breakNext = false }
+) {
 	if (buyer) return null;
-	if (screen === 'results' && !beside) return { slot: RESULT_AD_SLOT };
+	if (screen === 'results' && !beside && !breakNext) return { slot: RESULT_AD_SLOT };
 	if (screen === 'home' && played && !covered) return { slot: RESULT_AD_SLOT };
 	return null;
 }
@@ -156,11 +159,78 @@ export function showAd(box, key) {
 		() => {
 			if (!box.isConnected || box.getClientRects?.().length === 0) return false;
 			asked.add(key);
+			// First, since AdSense must load with what a full-screen ad needs.
+			prepareBreaks();
 			/** @type {any} */ (window).ihtfyAds.show(box, key);
 			return true;
 		},
 		() => false
 	);
+}
+
+// Full-screen ads between two levels or Zen puzzles. The loader keeps them at least three
+// minutes apart, the first three minutes after this tab's first ad, and shows none to a buyer.
+let soundOn = true;
+let preparing = false;
+
+function prepareBreaks() {
+	preparing = true;
+	/** @type {any} */ (window).ihtfyAds.prepareBreaks?.({ sound: soundOn });
+}
+
+/** Tells the ads whether the game's sound is on, so a muted game gets no loud ad. */
+export function setAdSound(/** @type {boolean} */ on) {
+	soundOn = on;
+	if (preparing) prepareBreaks();
+}
+
+/** Whether a full-screen ad may come before the next level or puzzle. */
+export const breakDue = () => /** @type {any} */ (window).ihtfyAds?.breakReady?.() ?? false;
+
+// An ad blocker can hide the ad once it has started, leaving the game in view and waiting.
+// A press of a game button this long after the start shows that; a double tap is faster.
+const AD_COVERS_MS = 2000;
+let onBreak = false;
+
+/**
+ * Shows a full-screen ad, if one is ready, and then calls `go`; with none it calls it at once.
+ * `pause` runs as the ad starts and `resume` as it ends. Further calls while it waits do
+ * nothing. If the ad turns out not to cover the game, the next button pressed ends the wait
+ * and does its own work instead of `go`.
+ * @param {{ pause: () => void, resume: () => void, go: () => void }} game
+ */
+export function breakThen({ pause, resume, go }) {
+	if (onBreak) return;
+	if (!breakDue()) return go();
+	onBreak = true;
+	let over = false;
+	/** @type {number | undefined} */
+	let started;
+	const uncovered = () => {
+		if (performance.now() - /** @type {number} */ (started) >= AD_COVERS_MS) end(() => {});
+	};
+	const end = (then = go) => {
+		if (over) return;
+		over = true;
+		onBreak = false;
+		if (started !== undefined) {
+			removeEventListener('click', uncovered, true);
+			resume();
+		}
+		then();
+	};
+	/** @type {any} */ (window).ihtfyAds
+		.adBreak({
+			type: 'next',
+			name: 'next-level',
+			beforeAd() {
+				started = performance.now();
+				addEventListener('click', uncovered, true);
+				pause();
+			},
+			afterAd: () => end()
+		})
+		.then(() => end());
 }
 
 // The player's first tap or key press. The ad beside the puzzle waits for it,

@@ -1,6 +1,7 @@
 <script>
 	import { fade } from 'svelte/transition';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { setAdSound } from './lib/ads.js';
 	import { themeById } from './lib/game/cosmetics.js';
 	import {
 		setMusic,
@@ -58,6 +59,7 @@
 	});
 
 	$effect(() => setSound(profile.settings.sound));
+	$effect(() => setAdSound(profile.settings.sound || profile.settings.music));
 	$effect(() => setHaptics(profile.settings.haptics));
 	$effect(() => setReducedMotion(reduced));
 	$effect(watchActivity);

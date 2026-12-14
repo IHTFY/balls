@@ -48,6 +48,7 @@ const press = () => events.dispatchEvent(new Event('keydown'));
 Object.assign(globalThis, {
 	window: globalThis,
 	addEventListener: events.addEventListener.bind(events),
+	removeEventListener: events.removeEventListener.bind(events),
 	document: {
 		get cookie() {
 			if (cookieBlocked) throw new Error('SecurityError');
@@ -447,4 +448,121 @@ test('the answer is for the tokens held when the shared check starts', async () 
 	cookie = 'ihtfy-ad-free=new.n.n';
 	await answerCheck(async () => true);
 	assert.deepEqual(await check, { tokens: '["new.n.n","old.o.o"]', free: true });
+});
+
+/** A loader with break support, recording the calls; `ask` holds the last break asked for. */
+function breakLoader({ ready = true } = {}) {
+	/** @type {{ calls: unknown[], ready: boolean, ask?: any, finish?: (showed: boolean) => void }} */
+	const ads = { calls: [], ready };
+	Object.assign(globalThis, {
+		ihtfyAds: {
+			show: (/** @type {unknown} */ _, /** @type {string} */ key) => ads.calls.push(key),
+			prepareBreaks: (/** @type {unknown} */ options) => ads.calls.push(options),
+			breakReady: () => ads.ready,
+			adBreak: (/** @type {unknown} */ options) => {
+				ads.ask = options;
+				return new Promise((resolve) => (ads.finish = resolve));
+			}
+		}
+	});
+	return ads;
+}
+/** A game that records what a break does to it. */
+const game = () => {
+	/** @type {string[]} */
+	const log = [];
+	return {
+		log,
+		pause: () => log.push('pause'),
+		resume: () => log.push('resume'),
+		go: () => log.push('go')
+	};
+};
+
+test("full-screen ads are prepared before the first box is shown, with the game's sound", async () => {
+	const ads = breakLoader();
+	const { showAd, setAdSound } = await loadAds();
+	setAdSound(false);
+	assert.deepEqual(ads.calls, []);
+	showAd(box(), 'a');
+	added[0].dispatchEvent(new Event('load'));
+	await tick();
+	assert.deepEqual(ads.calls, [{ sound: false }, 'a']);
+	setAdSound(true);
+	assert.deepEqual(ads.calls.at(-1), { sound: true });
+});
+
+test("a buyer's startup load prepares no full-screen ad", async () => {
+	const ads = breakLoader();
+	storage['ihtfy-ad-free'] = 'token';
+	const { loadForBuyer } = await loadAds();
+	loadForBuyer();
+	added[0].dispatchEvent(new Event('load'));
+	await tick();
+	assert.deepEqual(ads.calls, []);
+});
+
+test('the next level starts at once with no loader, an older one, or no ad ready', async () => {
+	const { breakThen, breakDue } = await loadAds();
+	for (const loader of [undefined, { show() {} }, { breakReady: () => false }]) {
+		Object.assign(globalThis, { ihtfyAds: loader });
+		const g = game();
+		breakThen(g);
+		assert.equal(breakDue(), false);
+		assert.deepEqual(g.log, ['go']);
+	}
+});
+
+test('an ad pauses the game, then resumes it and goes on, once', async () => {
+	const ads = breakLoader();
+	const { breakThen } = await loadAds();
+	const g = game();
+	breakThen(g);
+	breakThen(g);
+	assert.deepEqual(g.log, []);
+	ads.ask.beforeAd();
+	assert.deepEqual(g.log, ['pause']);
+	ads.ask.afterAd();
+	ads.finish?.(true);
+	await tick();
+	assert.deepEqual(g.log, ['pause', 'resume', 'go']);
+});
+
+test('a break that shows no ad goes on without pausing', async () => {
+	const ads = breakLoader();
+	const { breakThen } = await loadAds();
+	const g = game();
+	breakThen(g);
+	ads.finish?.(false);
+	await tick();
+	assert.deepEqual(g.log, ['go']);
+});
+
+test('when the ad does not cover the game, a later button press takes over', async () => {
+	const ads = breakLoader();
+	const { breakThen } = await loadAds();
+	const g = game();
+	now = 5000;
+	breakThen(g);
+	ads.ask.beforeAd();
+	now = 5500;
+	events.dispatchEvent(new Event('click'));
+	assert.deepEqual(g.log, ['pause']);
+	now = 7000;
+	events.dispatchEvent(new Event('click'));
+	assert.deepEqual(g.log, ['pause', 'resume']);
+	ads.ask.afterAd();
+	ads.finish?.(true);
+	await tick();
+	assert.deepEqual(g.log, ['pause', 'resume']);
+	ads.ready = false;
+	breakThen(g);
+	assert.deepEqual(g.log, ['pause', 'resume', 'go']);
+});
+
+test('the results screen gets no box where a full-screen ad may follow', async () => {
+	const { adForScreen } = await loadAds();
+	const state = { buyer: false, played: true };
+	assert.ok(adForScreen('results', state));
+	assert.equal(adForScreen('results', { ...state, breakNext: true }), null);
 });

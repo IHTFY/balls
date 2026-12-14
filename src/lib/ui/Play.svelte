@@ -16,7 +16,8 @@
 	import { clock } from '../game/format.js';
 	import { canMove, MAX_ADDED_TUBES } from '../game/rules.js';
 	import { starsFor } from '../game/scoring.js';
-	import { DROP_GAP, completeGap, sound } from '../fx/audio.js';
+	import { breakThen } from '../ads.js';
+	import { DROP_GAP, completeGap, silenceForAd, sound } from '../fx/audio.js';
 	import { buzz, pulses } from '../fx/haptics.js';
 	import { go, nav } from '../state/nav.svelte.js';
 	import { profile } from '../state/profile.svelte.js';
@@ -448,9 +449,22 @@
 {#if showResult && session.result}
 	<Results
 		result={session.result}
-		onnext={() => {
+		onnext={(breakNext) => {
 			sound.tap();
-			next();
+			if (!breakNext) return next();
+			const { result } = session;
+			breakThen({
+				pause: () => {
+					silenceForAd(true);
+					// So no key press reaches the button under the ad.
+					/** @type {HTMLElement | null} */ (document.activeElement)?.blur();
+				},
+				resume: () => silenceForAd(false),
+				// The phone's back button works under an ad, so the player may have left.
+				go: () => {
+					if (session.result === result && nav.screen === 'play') next();
+				}
+			});
 		}}
 		onreplay={() => {
 			sound.tap();
