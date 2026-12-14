@@ -547,6 +547,7 @@ function click(button = true) {
 	let received = true;
 	event.stopPropagation = () => (received = false);
 	events.dispatchEvent(event);
+	assert.equal(event.defaultPrevented, !received, 'a swallowed click opens no link either');
 	return received;
 }
 
@@ -579,6 +580,7 @@ test('a player who left before the ad started gets none', async () => {
 	const { breakThen } = await loadAds();
 	const g = { ...game(), here: () => false };
 	breakThen(g);
+	assert.equal(click(), true, 'the screen they went to works at once');
 	assert.equal(ads.ask.beforeAd(), false);
 	ads.finish?.(false);
 	await tick();
@@ -591,7 +593,7 @@ test('a blocker that answers with an empty loader does not break the sound setti
 	Object.assign(globalThis, { ihtfyAds: undefined });
 	const shows = showAd(box(), 'a');
 	added[0].dispatchEvent(new Event('load'));
-	await assert.rejects(shows);
+	assert.equal(await shows, false);
 	setAdSound(false);
 });
 

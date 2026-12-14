@@ -158,6 +158,8 @@ export function showAd(box, key) {
 	return load().then(
 		() => {
 			if (!box.isConnected || box.getClientRects?.().length === 0) return false;
+			// A blocker can answer with an empty script.
+			if (!(/** @type {any} */ (window).ihtfyAds?.show)) return false;
 			asked.add(key);
 			// First, since AdSense must load with what a full-screen ad needs.
 			prepareBreaks();
@@ -218,9 +220,12 @@ export function breakThen({ here, pause, resume, go }) {
 	const onClick = (/** @type {Event} */ event) => {
 		const target = /** @type {Element} */ (event.target);
 		if (!target.closest('#app')) return;
-		if (started === undefined || performance.now() - started < AD_COVERS_MS)
+		// The player went back while Google was answering: no ad will start.
+		if (started === undefined && !here()) return;
+		if (started === undefined || performance.now() - started < AD_COVERS_MS) {
 			event.stopPropagation();
-		else if (target.closest('button')) end(false);
+			event.preventDefault();
+		} else if (target.closest('button')) end(false);
 	};
 	addEventListener('click', onClick, { capture: true });
 	/** @type {any} */ (window).ihtfyAds
