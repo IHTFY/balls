@@ -636,3 +636,81 @@ test('widening the results screen never shows two boxes', async ({ page }) => {
 	await expect(page.locator('.ad-box[data-ad-size="300x600"]')).toHaveCount(0);
 	expect(await visibleBoxes()).toHaveLength(0);
 });
+
+/** Adds break support to the stand-in loader: `__break` holds the break being shown. */
+const withBreaks = (/** @type {import('@playwright/test').Page} */ page) =>
+	page.route('https://ihtfy.com/ads/v1.js', (route) =>
+		route.fulfill({
+			contentType: 'text/javascript',
+			body: `${loader()}
+Object.assign(window.ihtfyAds, {
+	prepareBreaks() {},
+	breakReady: () => !!window.__ready,
+	adBreak(options) {
+		window.__ready = false;
+		window.__asked = (window.__asked ?? 0) + 1;
+		return new Promise((resolve) => {
+			window.__break = {
+				start: options.beforeAd,
+				end() { options.afterAd(); resolve(true); },
+				none: () => resolve(false)
+			};
+		});
+	}
+});`
+		})
+	);
+const breakDue = (/** @type {import('@playwright/test').Page} */ page) =>
+	page.evaluate(() => {
+		/** @type {any} */ (window).__ready = true;
+	});
+const breakCall = (
+	/** @type {import('@playwright/test').Page} */ page,
+	/** @type {'start' | 'end' | 'none'} */ step
+) => page.evaluate((s) => /** @type {any} */ (window).__break[s](), step);
+
+test('a full-screen ad may come between two levels, never on top of a results ad', async ({
+	page
+}) => {
+	await withBreaks(page);
+	await open(page);
+	await finishLevel(page);
+	// A break that comes due while this screen's own ad is up waits for a later level.
+	await breakDue(page);
+	await page.getByRole('button', { name: 'Next ›' }).click();
+	await waitForBoard(page);
+	expect(await page.evaluate(() => /** @type {any} */ (window).__asked)).toBeUndefined();
+
+	await solveBoard(page);
+	await expect(results(page)).toBeVisible();
+	await expect(page.locator('.ad-box')).toHaveCount(0);
+	const next = page.getByRole('button', { name: 'Next ›' });
+	await next.click();
+	await breakCall(page, 'start');
+	await expect(next).not.toBeFocused();
+	await expect(results(page)).toBeVisible();
+	await breakCall(page, 'end');
+	await waitForBoard(page);
+	await expect(page.getByText('Level 3', { exact: true })).toBeVisible();
+	expect(await page.evaluate(() => /** @type {any} */ (window).__asked)).toBe(1);
+});
+
+test('leaving the results under a full-screen ad starts no level when it ends', async ({
+	page
+}) => {
+	await withBreaks(page);
+	await open(page);
+	await finishLevel(page);
+	await page.getByRole('button', { name: 'Next ›' }).click();
+	await waitForBoard(page);
+	await breakDue(page);
+	await solveBoard(page);
+	await page.getByRole('button', { name: 'Next ›' }).click();
+	await breakCall(page, 'start');
+	await page.goBack();
+	const play = page.getByRole('button', { name: /Play.*Level 3/ });
+	await expect(play).toBeVisible();
+	await breakCall(page, 'end');
+	await page.waitForTimeout(500);
+	await expect(play).toBeVisible();
+});

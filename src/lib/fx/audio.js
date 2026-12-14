@@ -49,6 +49,8 @@ let musicBus;
 let sfxOn = true;
 let musicOn = false;
 let appHidden = false;
+// A full-screen ad covers the game.
+let adShowing = false;
 /** @type {Scene} */
 let scene = 'menu';
 let hurry = false;
@@ -77,8 +79,8 @@ function audio() {
 		musicBus.connect(limiter);
 	}
 	// Resuming fails until the first user gesture; the next sound tries again. A
-	// download finishing while the app is hidden mustn't wake it.
-	if (ctx.state === 'suspended' && !appHidden) ctx.resume().catch(() => {});
+	// download finishing while the app is hidden or under an ad mustn't wake it.
+	if (ctx.state === 'suspended' && !appHidden && !adShowing) ctx.resume().catch(() => {});
 	return ctx;
 }
 
@@ -118,7 +120,8 @@ function load(name) {
  * @param {number} [cents] how far to raise it; it also plays that much faster
  */
 function play(name, at = 0, cents = 0) {
-	if (!sfxOn) return;
+	// Under an ad, a sound would wait and play when the ad closes.
+	if (!sfxOn || adShowing) return;
 	const c = audio();
 	if (!sfxBuffer) {
 		// The first sounds after unlocking may beat the download; they are skipped.
@@ -274,8 +277,18 @@ export function setMusicHurry(on) {
 /** Silences everything while the app is hidden. */
 export function suspendAudio(/** @type {boolean} */ hidden) {
 	appHidden = hidden;
+	applySilence();
+}
+
+/** Silences everything under a full-screen ad, even when the player leaves the app and returns. */
+export function silenceForAd(/** @type {boolean} */ showing) {
+	adShowing = showing;
+	applySilence();
+}
+
+function applySilence() {
 	if (!ctx) return;
 	// A failed suspend or resume leaves audio as it was, which is harmless.
-	if (hidden) ctx.suspend().catch(() => {});
+	if (appHidden || adShowing) ctx.suspend().catch(() => {});
 	else if (sfxOn || musicOn) ctx.resume().catch(() => {});
 }
