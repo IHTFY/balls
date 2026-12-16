@@ -109,6 +109,12 @@
 	/** @type {ReturnType<typeof setTimeout> | undefined} */
 	let dropTimer;
 	let entryIndex = currentEntryIndex();
+	// A full-screen ad adds #google_vignette to the address while it shows (see onpopstate). A
+	// reload or a restored tab can bring that back with no ad up; drop it, or Back would skip it.
+	const AD_HASH = '#google_vignette';
+	if (location.hash === AD_HASH) {
+		history.replaceState(history.state, '', location.pathname + location.search);
+	}
 
 	function navApi() {
 		return /** @type {{ canGoBack?: boolean; currentEntry?: { index?: number } } | undefined} */ (
@@ -184,7 +190,7 @@
 		}
 		// A full-screen ad adds #google_vignette to the address as it shows and steps Back off
 		// it as it closes, landing on the guard entry again. Neither step is the player's.
-		if (history.state?.guard || location.hash === '#google_vignette') return;
+		if (history.state?.guard || location.hash === AD_HASH) return;
 		back();
 		if (!atHome) pushGuard();
 	}

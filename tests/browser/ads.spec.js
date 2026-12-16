@@ -753,3 +753,17 @@ for (const backFirst of [false, true])
 		await page.goBack();
 		await expect(page.getByRole('button', { name: /Play.*Level 3/ })).toBeVisible();
 	});
+
+test('a reload that brings back a full-screen ad mark leaves Back working', async ({ page }) => {
+	await open(page, { unlocked: 4 });
+	await page.evaluate(() => (location.hash = 'google_vignette'));
+	await page.reload();
+	await expect(page).not.toHaveURL(/#/);
+	await page.getByRole('button', { name: /Levels/ }).click();
+	await page.getByRole('button', { name: /^Level 3,/ }).click();
+	await waitForBoard(page);
+	await page.goBack();
+	await expect(page.getByRole('heading', { name: 'Levels' })).toBeVisible();
+	await page.goBack();
+	await expect(page.getByRole('button', { name: /Play.*Level 4/ })).toBeVisible();
+});
