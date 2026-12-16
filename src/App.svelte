@@ -182,6 +182,9 @@
 			}
 			return;
 		}
+		// A full-screen ad adds #google_vignette to the address as it shows and steps Back off
+		// it as it closes, landing on the guard entry again. Neither step is the player's.
+		if (history.state?.guard || location.hash === '#google_vignette') return;
 		back();
 		if (!atHome) pushGuard();
 	}
