@@ -653,7 +653,19 @@ Object.assign(window.ihtfyAds, {
 			window.__break = {
 				start: options.beforeAd,
 				end() { options.afterAd(); resolve(true); },
-				none: () => resolve(false)
+				none: () => resolve(false),
+				// A real full-screen ad adds #google_vignette to the address as it shows, and
+				// steps Back off it with history.back() when it closes. That Back can land
+				// before or after the ad says it ended.
+				vignette() { location.hash = 'google_vignette'; },
+				async closeVignette(backFirst) {
+					const landed = new Promise((done) => addEventListener('popstate', done, { once: true }));
+					history.back();
+					if (backFirst) await landed;
+					options.afterAd();
+					resolve(true);
+					await landed;
+				}
 			};
 		});
 	}
@@ -713,4 +725,45 @@ test('leaving the results under a full-screen ad starts no level when it ends', 
 	await breakCall(page, 'end');
 	await page.waitForTimeout(500);
 	await expect(play).toBeVisible();
+});
+
+for (const backFirst of [false, true])
+	test(`closing a full-screen ad that marked the address goes on to the next level (${backFirst ? 'Back lands first' : 'Back lands last'})`, async ({
+		page
+	}) => {
+		await withBreaks(page);
+		await open(page);
+		await finishLevel(page);
+		await page.getByRole('button', { name: 'Next ›' }).click();
+		await waitForBoard(page);
+		await breakDue(page);
+		await solveBoard(page);
+		await page.getByRole('button', { name: 'Next ›' }).click();
+		await breakCall(page, 'start');
+		await page.evaluate(() => /** @type {any} */ (window).__break.vignette());
+		await expect(page).toHaveURL(/#google_vignette$/);
+		await expect(results(page)).toBeVisible();
+		await page.evaluate((b) => /** @type {any} */ (window).__break.closeVignette(b), backFirst);
+		await waitForBoard(page);
+		await expect(page.getByText('Level 3', { exact: true })).toBeVisible();
+		await expect(page).not.toHaveURL(/#/);
+		// Back still steps out of the level as before.
+		await page.waitForTimeout(300);
+		await expect(page.getByText('Level 3', { exact: true })).toBeVisible();
+		await page.goBack();
+		await expect(page.getByRole('button', { name: /Play.*Level 3/ })).toBeVisible();
+	});
+
+test('a reload that brings back a full-screen ad mark leaves Back working', async ({ page }) => {
+	await open(page, { unlocked: 4 });
+	await page.evaluate(() => (location.hash = 'google_vignette'));
+	await page.reload();
+	await expect(page).not.toHaveURL(/#/);
+	await page.getByRole('button', { name: /Levels/ }).click();
+	await page.getByRole('button', { name: /^Level 3,/ }).click();
+	await waitForBoard(page);
+	await page.goBack();
+	await expect(page.getByRole('heading', { name: 'Levels' })).toBeVisible();
+	await page.goBack();
+	await expect(page.getByRole('button', { name: /Play.*Level 4/ })).toBeVisible();
 });
