@@ -539,10 +539,12 @@ test('a break that shows no ad goes on without pausing', async () => {
 	assert.deepEqual(g.log, ['go']);
 });
 
-/** A click on the game, on a button or beside one; true when the game received it. */
-function click(button = true) {
+/** A click on the game (or outside `#app`), on a button or beside one; true when it passed through. */
+function click(button = true, inside = true) {
 	const event = new Event('click', { cancelable: true });
-	const target = { closest: (/** @type {string} */ s) => (s === '#app' || button ? {} : null) };
+	const target = {
+		closest: (/** @type {string} */ s) => (s === '#app' ? (inside ? {} : null) : button ? {} : null)
+	};
 	Object.defineProperty(event, 'target', { value: target });
 	let received = true;
 	event.stopPropagation = () => (received = false);
@@ -586,6 +588,52 @@ test('a player who left before the ad started gets none', async () => {
 	await tick();
 	assert.deepEqual(g.log, []);
 	assert.equal(click(), true);
+});
+
+test('leaving before an ad starts and tapping elsewhere clears the break and refuses a late start', async () => {
+	const ads = breakLoader();
+	const { breakThen } = await loadAds();
+	let onResults = true;
+	const g = { ...game(), here: () => onResults };
+	breakThen(g);
+	onResults = false;
+	assert.equal(click(), true, 'taps inside #app work at once after leaving');
+	onResults = true;
+	assert.equal(ads.ask.beforeAd(), false, 'a released break refuses a late start');
+	ads.finish?.(false);
+	await tick();
+	assert.deepEqual(g.log, []);
+	ads.ready = false;
+	breakThen(g);
+	assert.deepEqual(g.log, ['go']);
+});
+
+test('leaving after an ad starts releases taps on the new screen and resumes audio at once', async () => {
+	const ads = breakLoader();
+	const { breakThen } = await loadAds();
+	let onResults = true;
+	const g = { ...game(), here: () => onResults };
+	now = 5000;
+	breakThen(g);
+	ads.ask.beforeAd();
+	assert.deepEqual(g.log, ['pause']);
+	now = 5100;
+	assert.equal(click(), false, 'taps on results stay blocked while still here');
+	onResults = false;
+	assert.equal(click(true, false), true, 'clicks outside #app pass through');
+	assert.deepEqual(g.log, ['pause'], 'clicks outside #app keep audio silenced for the ad');
+	assert.equal(click(false), true, 'taps inside #app work immediately after leaving');
+	assert.deepEqual(g.log, ['pause', 'resume']);
+	// Late ad callbacks after release must be safe no-ops.
+	ads.ask.afterAd();
+	ads.finish?.(true);
+	await tick();
+	assert.deepEqual(g.log, ['pause', 'resume']);
+	// The released break does not block a later breakThen call.
+	ads.ready = false;
+	onResults = true;
+	breakThen(g);
+	assert.deepEqual(g.log, ['pause', 'resume', 'go']);
 });
 
 test('a blocker that answers with an empty loader does not break the sound setting', async () => {
