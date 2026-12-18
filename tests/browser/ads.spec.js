@@ -186,6 +186,59 @@ test('the home screen gets an ad after a game only where one fits', async ({ pag
 	await expect(page.locator('.ad-box')).toHaveCount(0);
 });
 
+/** Whether the effects layer (confetti, sparks) is showing, or with `flying`, has anything to show. */
+const effectsShown = (/** @type {import('@playwright/test').Page} */ page, flying = false) =>
+	page.evaluate((flying) => {
+		const fx = [...document.querySelectorAll('canvas')].find(
+			(c) => getComputedStyle(c).zIndex === '70'
+		);
+		if (!fx) throw new Error('The effects canvas is missing');
+		return flying ? !fx.hidden : fx.checkVisibility({ visibilityProperty: true });
+	}, flying);
+
+test('win confetti stops at the results screen, so none reaches the home screen ad', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 412, height: 800 });
+	await stubLoader(page);
+	await open(page);
+	await finishLevel(page);
+	// The confetti lives for over 2 s after the win, longer than the wait for this screen.
+	expect(await effectsShown(page, true)).toBe(false);
+	await page.getByRole('button', { name: 'Levels' }).click();
+	await page.getByRole('button', { name: 'Back' }).click();
+	await expect(page.locator('.ad-box ins.adsbygoogle')).toHaveCount(1);
+	expect(await effectsShown(page)).toBe(false);
+});
+
+test('leaving a won puzzle before its results takes the confetti with it', async ({ page }) => {
+	await page.setViewportSize({ width: 412, height: 800 });
+	await stubLoader(page);
+	await open(page);
+	await page.getByRole('button', { name: /Play.*Level 1/ }).click();
+	await waitForBoard(page);
+	await solveBoard(page);
+	await page.goBack();
+	await expect(page.getByRole('button', { name: /Play.*Level 2/ })).toBeVisible();
+	// Past the moment the win's confetti starts.
+	await page.waitForTimeout(700);
+	expect(await effectsShown(page)).toBe(false);
+});
+
+test('Blitz confetti keeps falling as the next board drops in', async ({ page }) => {
+	await page.clock.install();
+	await page.setViewportSize({ width: 412, height: 800 });
+	await open(page, { settings: { music: false } });
+	await page.getByRole('button', { name: /Blitz/ }).click();
+	await waitForBoard(page);
+	await solveBoard(page);
+	await expect(page.locator('[data-state="won"]')).toBeVisible();
+	// The next board loads 0.9 s after the win; its confetti lives for over 2 s.
+	await page.clock.runFor(1_500);
+	await expect(page.locator('[data-state="playing"]')).toBeVisible();
+	expect(await effectsShown(page, true)).toBe(true);
+});
+
 test('the home screen gets no ad before a game ends', async ({ page }) => {
 	const requested = await stubLoader(page);
 	await page.setViewportSize({ width: 412, height: 800 });
