@@ -28,9 +28,11 @@
 	// back after it left, since the loader fills each game over's box only once.
 	const adKey = $derived(`${result.mode}/${result.ended}`);
 	// Where a full-screen ad may follow Next, this screen gets no ad of its own, and where it has
-	// one none follows. A daily challenge has no Next, and Blitz starts again at once.
+	// one, or the play ad is beside it, none follows. A daily challenge has no Next, and Blitz
+	// starts again at once.
 	// svelte-ignore state_referenced_locally
-	const breakNext = (result.mode === 'level' || result.mode === 'zen') && breakDue();
+	const breakNext =
+		(result.mode === 'level' || result.mode === 'zen') && !playPlacement() && breakDue();
 	const wanted = $derived(
 		adForScreen('results', {
 			buyer: isBuyer(),
@@ -178,7 +180,8 @@
 				<button class="secondary" onclick={onreplay}>Replay</button>
 			{/if}
 			{#if result.mode !== 'daily'}
-				<button class="primary" onclick={() => onnext(breakNext)}
+				<!-- The window may have widened since this screen opened, bringing the play ad. -->
+				<button class="primary" onclick={() => onnext(breakNext && !playPlacement())}
 					>{blitz ? 'Play again' : 'Next ›'}</button
 				>
 			{/if}
