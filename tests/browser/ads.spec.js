@@ -707,6 +707,47 @@ test('a full-screen ad may come between two levels, never on top of a results ad
 	expect(await page.evaluate(() => /** @type {any} */ (window).__asked)).toBe(1);
 });
 
+test('with the play ad beside the puzzle, no full-screen ad follows the results screen', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1600, height: 900 });
+	await withBreaks(page);
+	await open(page);
+	await finishLevel(page);
+	await expect(page.locator('.ad-box[data-ad-size="300x600"]')).toHaveCount(1);
+	await page.getByRole('button', { name: 'Next ›' }).click();
+	await waitForBoard(page);
+	await breakDue(page);
+	await solveBoard(page);
+	await expect(results(page)).toBeVisible();
+	await expect(page.locator('.ad-box[data-ad-size="300x600"] ins.adsbygoogle')).toHaveCount(1);
+	await page.getByRole('button', { name: 'Next ›' }).click();
+	await waitForBoard(page);
+	await expect(page.getByText('Level 3', { exact: true })).toBeVisible();
+	expect(await page.evaluate(() => /** @type {any} */ (window).__asked)).toBeUndefined();
+});
+
+test('widening the results screen until the play ad shows beside it drops the full-screen ad', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await withBreaks(page);
+	await open(page);
+	await finishLevel(page);
+	await page.getByRole('button', { name: 'Next ›' }).click();
+	await waitForBoard(page);
+	await breakDue(page);
+	await solveBoard(page);
+	await expect(results(page)).toBeVisible();
+	await expect(page.locator('.ad-box')).toHaveCount(0);
+	await page.setViewportSize({ width: 1600, height: 900 });
+	await expect(page.locator('.ad-box[data-ad-size="300x600"] ins.adsbygoogle')).toHaveCount(1);
+	await page.getByRole('button', { name: 'Next ›' }).click();
+	await waitForBoard(page);
+	await expect(page.getByText('Level 3', { exact: true })).toBeVisible();
+	expect(await page.evaluate(() => /** @type {any} */ (window).__asked)).toBeUndefined();
+});
+
 test('leaving the results under a full-screen ad starts no level when it ends', async ({
 	page
 }) => {
