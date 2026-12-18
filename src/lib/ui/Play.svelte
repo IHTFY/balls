@@ -18,6 +18,7 @@
 	import { starsFor } from '../game/scoring.js';
 	import { breakThen } from '../ads.js';
 	import { DROP_GAP, completeGap, silenceForAd, sound } from '../fx/audio.js';
+	import { clearParticles } from '../fx/particles.js';
 	import { buzz, pulses } from '../fx/haptics.js';
 	import { go, nav } from '../state/nav.svelte.js';
 	import { profile } from '../state/profile.svelte.js';
@@ -48,7 +49,12 @@
 	/** @type {{ reduced: boolean }} */
 	let { reduced } = $props();
 
-	onDestroy(cancelHint);
+	onDestroy(() => {
+		cancelHint();
+		// Confetti in flight goes with the puzzle, so none falls over the next screen or its ad. A
+		// board reloading in place keeps it: Blitz drops in the next one while the last win's falls.
+		clearParticles();
+	});
 
 	const skin = $derived(skinById(profile.skin));
 	const liveStars = $derived(starsFor(game.moves, game.par));

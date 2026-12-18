@@ -3,7 +3,7 @@
 	import { onDestroy } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { computeLayout, slotCenter } from '../game/layout.js';
-	import { burst, clearParticles, confetti, shimmer } from '../fx/particles.js';
+	import { burst, confetti, shimmer } from '../fx/particles.js';
 	import Ball from './Ball.svelte';
 
 	/**
@@ -178,8 +178,8 @@
 
 	const PRAISE = ['Sorted!', 'Nice!', 'Great!', 'Superb!', 'Amazing!', 'Unstoppable!'];
 
-	// Effects still on their way when the player leaves the puzzle are dropped, along with any
-	// in flight, so none fall over the next screen or its ad.
+	// Effects still on their way when the board goes are dropped, so none start over the next
+	// screen or its ad. Play clears those in flight when the player leaves it.
 	/** @type {SvelteSet<ReturnType<typeof setTimeout>>} */
 	const effectTimers = new SvelteSet();
 	const later = (/** @type {() => void} */ fn, /** @type {number} */ ms) => {
@@ -189,10 +189,7 @@
 		}, ms);
 		effectTimers.add(timer);
 	};
-	onDestroy(() => {
-		effectTimers.forEach(clearTimeout);
-		clearParticles();
-	});
+	onDestroy(() => effectTimers.forEach(clearTimeout));
 
 	$effect(() =>
 		game.on((event) => {
