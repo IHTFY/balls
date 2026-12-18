@@ -727,6 +727,58 @@ test('leaving the results under a full-screen ad starts no level when it ends', 
 	await expect(play).toBeVisible();
 });
 
+test('pressing Back out of results after beforeAd lets Home taps work immediately and resumes audio', async ({
+	page
+}) => {
+	await page.addInitScript(() => {
+		const AC = window.AudioContext;
+		if (!AC) return;
+		/** @type {any} */ (window).__audioLog = [];
+		const origSuspend = AC.prototype.suspend;
+		const origResume = AC.prototype.resume;
+		AC.prototype.suspend = function () {
+			/** @type {any} */ (window).__audioLog.push('suspend');
+			return origSuspend.call(this);
+		};
+		AC.prototype.resume = function () {
+			/** @type {any} */ (window).__audioLog.push('resume');
+			return origResume.call(this);
+		};
+	});
+	await withBreaks(page);
+	await open(page);
+	await finishLevel(page);
+	await page.getByRole('button', { name: 'Next ›' }).click();
+	await waitForBoard(page);
+	await breakDue(page);
+	await solveBoard(page);
+	await page.getByRole('button', { name: 'Next ›' }).click();
+	await page.evaluate(() => {
+		/** @type {any} */ (window).__audioLog.length = 0;
+	});
+	await breakCall(page, 'start');
+	await expect
+		.poll(() => page.evaluate(() => /** @type {any} */ (window).__audioLog))
+		.toEqual(['suspend']);
+	await page.goBack();
+	const levels = page.getByRole('button', { name: /Levels/ });
+	await expect(levels).toBeVisible();
+	// Tap immediately (well within the 2 s ad-cover window): it must open Levels and resume audio.
+	await levels.click();
+	await expect(page.getByRole('heading', { name: 'Levels' })).toBeVisible();
+	await expect
+		.poll(() => page.evaluate(() => /** @type {any} */ (window).__audioLog))
+		.toEqual(['suspend', 'resume']);
+	// Late afterAd must remain a safe no-op.
+	await breakCall(page, 'end');
+	await page.waitForTimeout(300);
+	await expect(page.getByRole('heading', { name: 'Levels' })).toBeVisible();
+	expect(await page.evaluate(() => /** @type {any} */ (window).__audioLog)).toEqual([
+		'suspend',
+		'resume'
+	]);
+});
+
 for (const backFirst of [false, true])
 	test(`closing a full-screen ad that marked the address goes on to the next level (${backFirst ? 'Back lands first' : 'Back lands last'})`, async ({
 		page

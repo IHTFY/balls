@@ -218,10 +218,13 @@ export function breakThen({ here, pause, resume, go }) {
 		if (moveOn && here()) go();
 	};
 	const onClick = (/** @type {Event} */ event) => {
-		const target = /** @type {Element} */ (event.target);
-		if (!target.closest('#app')) return;
-		// The player went back while Google was answering: no ad will start.
-		if (started === undefined && !here()) return;
+		const target = /** @type {Element | null} */ (event.target);
+		if (!target?.closest?.('#app')) return;
+		// The player already left the results screen: release the break at once.
+		if (!here()) {
+			end(false);
+			return;
+		}
 		if (started === undefined || performance.now() - started < AD_COVERS_MS) {
 			event.stopPropagation();
 			event.preventDefault();
@@ -233,13 +236,16 @@ export function breakThen({ here, pause, resume, go }) {
 			type: 'next',
 			name: 'next-level',
 			beforeAd() {
-				if (!here()) return false;
+				if (over || !here()) return false;
 				started = performance.now();
 				pause();
 			},
 			afterAd: () => end()
 		})
-		.then(() => end());
+		.then(
+			() => end(),
+			() => end()
+		);
 }
 
 // The player's first tap or key press. The ad beside the puzzle waits for it,
