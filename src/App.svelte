@@ -110,14 +110,22 @@
 	let dropTimer;
 	let entryIndex = currentEntryIndex();
 	// A full-screen ad adds #google_vignette to the address while it shows (see onpopstate). A
-	// reload or a restored tab can bring that back with no ad up; drop it, or Back would skip it.
+	// reload or a restored tab can bring that back with no ad up. Step back to the app's entry
+	// under it; if that is the extra Back entry, the guard effect drops it as after any reload.
+	// With no such entry, drop the mark from the address instead.
 	const AD_HASH = '#google_vignette';
 	if (location.hash === AD_HASH) {
-		history.replaceState(history.state, '', location.pathname + location.search);
+		const below = entryIndex ? navApi()?.entries?.()[entryIndex - 1] : undefined;
+		if (below?.sameDocument && below.url?.split('#')[0] === location.href.split('#')[0]) {
+			dropping = true;
+			history.back();
+		} else {
+			history.replaceState(history.state, '', location.pathname + location.search);
+		}
 	}
 
 	function navApi() {
-		return /** @type {{ canGoBack?: boolean; currentEntry?: { index?: number } } | undefined} */ (
+		return /** @type {{ canGoBack?: boolean; currentEntry?: { index?: number }; entries?: () => { url: string | null; sameDocument: boolean }[] } | undefined} */ (
 			/** @type {{ navigation?: unknown }} */ (window).navigation
 		);
 	}

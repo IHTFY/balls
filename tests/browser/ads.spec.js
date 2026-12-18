@@ -819,3 +819,35 @@ test('a reload that brings back a full-screen ad mark leaves Back working', asyn
 	await page.goBack();
 	await expect(page.getByRole('button', { name: /Play.*Level 4/ })).toBeVisible();
 });
+
+test('a reload under a full-screen ad mark leaves home one Back press from leaving', async ({
+	page
+}) => {
+	// A page before the game, for Back to leave to.
+	await page.goto('/icons/icon-192.png');
+	await open(page, { unlocked: 4 });
+	const url = page.url();
+	await page.getByRole('button', { name: /Levels/ }).click();
+	await page.waitForFunction(() => Boolean(history.state?.guard));
+	// A full-screen ad marks the address over the app's own Back entry, then the tab reloads.
+	await page.evaluate(() => (location.hash = 'google_vignette'));
+	await page.reload();
+	await expect(page.getByRole('button', { name: /Play.*Level 4/ })).toBeVisible();
+	await expect(page).toHaveURL(url);
+	await page.waitForFunction(() => !history.state?.guard);
+	await page.waitForTimeout(300);
+	await page.goBack();
+	await expect(page).toHaveURL(/icon-192\.png$/);
+});
+
+test('opening the game with a full-screen ad mark and no game entry below drops the mark', async ({
+	page
+}) => {
+	await open(page, { unlocked: 4 });
+	await page.goto('/icons/icon-192.png');
+	await page.goto('/#google_vignette');
+	await expect(page.getByRole('button', { name: /Play.*Level 4/ })).toBeVisible();
+	await expect(page).not.toHaveURL(/#/);
+	await page.goBack();
+	await expect(page).toHaveURL(/icon-192\.png$/);
+});
