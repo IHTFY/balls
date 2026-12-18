@@ -125,6 +125,15 @@ function loop(now) {
 	if (!frame && surface) surface.hidden = true;
 }
 
+/** Drops every particle at once, for a screen that nothing may fly over. */
+export function clearParticles() {
+	particles = [];
+	cancelAnimationFrame(frame);
+	frame = 0;
+	ctx?.clearRect(0, 0, innerWidth, innerHeight);
+	if (surface) surface.hidden = true;
+}
+
 /** @param {Partial<Particle> & { x: number, y: number }} p */
 function add(p) {
 	particles.push({

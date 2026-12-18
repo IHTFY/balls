@@ -6,6 +6,7 @@
 	import { adAsked, adForScreen, breakDue } from '../ads.js';
 	import { isBuyer, playPlacement } from '../state/ads.svelte.js';
 	import { sound } from '../fx/audio.js';
+	import { clearParticles } from '../fx/particles.js';
 	import { clock } from '../game/format.js';
 	import { notify } from '../state/toasts.svelte.js';
 	import Coin from './Coin.svelte';
@@ -50,8 +51,9 @@
 	let actions = $state();
 	/** @type {HTMLElement | undefined} */
 	let screen = $state();
-	// Confetti from the win stops here, so none falls over the ad.
+	// Confetti from the win stops here, so none falls over this ad or the next screen's.
 	$effect(() => {
+		clearParticles();
 		const previous = /** @type {HTMLElement | null} */ (document.activeElement);
 		document.documentElement.dataset.results = '';
 		screen?.querySelector('button')?.focus({ preventScroll: true });
