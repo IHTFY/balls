@@ -400,6 +400,7 @@
 	<nav class="toolbar pane slant edge">
 		<button
 			class="tool lit"
+			aria-label="Undo"
 			onclick={undo}
 			disabled={session.loading || !game.history.length || game.won || finishing}
 		>
@@ -407,6 +408,7 @@
 		</button>
 		<button
 			class="tool lit"
+			aria-label="Restart"
 			onclick={() => game.restart()}
 			disabled={session.loading || !game.history.length || game.won || finishing}
 		>
@@ -440,7 +442,7 @@
 				>
 			</button>
 		{/if}
-		<button class="tool" onclick={() => (nav.dialog = 'settings')}>
+		<button class="tool" aria-label="Settings" onclick={() => (nav.dialog = 'settings')}>
 			<span class="bubble"><Settings size={22} /></span><span>Settings</span>
 		</button>
 	</nav>
