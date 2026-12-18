@@ -225,6 +225,20 @@ test('leaving a won puzzle before its results takes the confetti with it', async
 	expect(await effectsShown(page)).toBe(false);
 });
 
+test('Blitz confetti keeps falling as the next board drops in', async ({ page }) => {
+	await page.clock.install();
+	await page.setViewportSize({ width: 412, height: 800 });
+	await open(page, { settings: { music: false } });
+	await page.getByRole('button', { name: /Blitz/ }).click();
+	await waitForBoard(page);
+	await solveBoard(page);
+	await expect(page.locator('[data-state="won"]')).toBeVisible();
+	// The next board loads 0.9 s after the win; its confetti lives for over 2 s.
+	await page.clock.runFor(1_500);
+	await expect(page.locator('[data-state="playing"]')).toBeVisible();
+	expect(await effectsShown(page, true)).toBe(true);
+});
+
 test('the home screen gets no ad before a game ends', async ({ page }) => {
 	const requested = await stubLoader(page);
 	await page.setViewportSize({ width: 412, height: 800 });
