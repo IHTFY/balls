@@ -710,6 +710,8 @@ test('a full-screen ad may come between two levels, never on top of a results ad
 test('with the play ad beside the puzzle, no full-screen ad follows the results screen', async ({
 	page
 }) => {
+	// Two levels drawn at 1600 px wide: WebKit on CI needs more than the default 30 s.
+	test.slow();
 	await page.setViewportSize({ width: 1600, height: 900 });
 	await withBreaks(page);
 	await open(page);
@@ -730,6 +732,8 @@ test('with the play ad beside the puzzle, no full-screen ad follows the results 
 test('widening the results screen until the play ad shows beside it drops the full-screen ad', async ({
 	page
 }) => {
+	// Two levels drawn at 1600 px wide: WebKit on CI needs more than the default 30 s.
+	test.slow();
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await withBreaks(page);
 	await open(page);
