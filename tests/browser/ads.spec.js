@@ -236,6 +236,8 @@ test('leaving a won puzzle while its confetti falls takes the confetti with it',
 	await open(page);
 	await page.getByRole('button', { name: /Play.*Level 1/ }).click();
 	await waitForBoard(page);
+	// From here time moves only when the test moves it, however slow the browser is.
+	await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
 	await solveBoard(page);
 	await expect(page.locator('[data-state="won"]')).toBeVisible();
 	// The confetti starts 0.45 s after the win and the results screen opens at 1.3 s.
@@ -286,6 +288,8 @@ test('Blitz confetti keeps falling as the next board drops in', async ({ page })
 	await open(page, { settings: { music: false } });
 	await page.getByRole('button', { name: /Blitz/ }).click();
 	await waitForBoard(page);
+	// From here time moves only when the test moves it, however slow the browser is.
+	await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
 	await solveBoard(page);
 	await expect(page.locator('[data-state="won"]')).toBeVisible();
 	// The next board loads 0.9 s after the win; its confetti lives for over 2 s.
