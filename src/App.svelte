@@ -1,7 +1,7 @@
 <script>
 	import { fade } from 'svelte/transition';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { setAdSound } from './lib/ads.js';
+	import { onAdBreak, setAdSound } from './lib/ads.js';
 	import { themeById } from './lib/game/cosmetics.js';
 	import {
 		setMusic,
@@ -188,6 +188,16 @@
 			clearDropTimer();
 			dropping = false;
 			return;
+		}
+		// An ad's entry left behind once its ad is over, reached again with Back or Forward. Drop the
+		// mark, so a guard pushed from here doesn't carry it, and undo a Forward onto it.
+		if (location.hash === AD_HASH && !onAdBreak()) {
+			history.replaceState(history.state, '', location.pathname + location.search);
+			if (forward) {
+				dropping = true;
+				history.back();
+				return;
+			}
 		}
 		if (atHome) {
 			if (history.state?.guard) {

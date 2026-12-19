@@ -806,6 +806,36 @@ for (const backFirst of [false, true])
 		await expect(page.getByRole('button', { name: /Play.*Level 3/ })).toBeVisible();
 	});
 
+test("Forward onto a closed full-screen ad's entry leaves Back working", async ({ page }) => {
+	// Two levels and a full-screen ad: WebKit on a busy machine nears the default 30 s.
+	test.slow();
+	await withBreaks(page);
+	await open(page);
+	await finishLevel(page);
+	await page.getByRole('button', { name: 'Next ›' }).click();
+	await waitForBoard(page);
+	await breakDue(page);
+	await solveBoard(page);
+	await page.getByRole('button', { name: 'Next ›' }).click();
+	await breakCall(page, 'start');
+	await page.evaluate(() => /** @type {any} */ (window).__break.vignette());
+	await expect(page).toHaveURL(/#google_vignette$/);
+	await page.evaluate(() => /** @type {any} */ (window).__break.closeVignette(false));
+	await waitForBoard(page);
+	await expect(page).not.toHaveURL(/#/);
+	await page.goBack();
+	await expect(page.getByRole('button', { name: /Play.*Level 3/ })).toBeVisible();
+	// The ad's own entry is still ahead; Forward may reach it after the ad is long gone.
+	await page.goForward();
+	await expect(page).not.toHaveURL(/#/);
+	await expect(page.getByRole('button', { name: /Play.*Level 3/ })).toBeVisible();
+	await page.waitForFunction(() => !history.state?.guard);
+	await page.getByRole('button', { name: /Levels/ }).click();
+	await expect(page.getByRole('heading', { name: 'Levels' })).toBeVisible();
+	await page.goBack();
+	await expect(page.getByRole('button', { name: /Play.*Level 3/ })).toBeVisible();
+});
+
 test('a reload that brings back a full-screen ad mark leaves Back working', async ({ page }) => {
 	await open(page, { unlocked: 4 });
 	await page.evaluate(() => (location.hash = 'google_vignette'));
