@@ -820,6 +820,21 @@ test('a reload that brings back a full-screen ad mark leaves Back working', asyn
 	await expect(page.getByRole('button', { name: /Play.*Level 4/ })).toBeVisible();
 });
 
+/** The index of the history entry the game is on, from the Navigation API every test engine has. */
+const homeEntry = (/** @type {import('@playwright/test').Page} */ page) =>
+	page.evaluate(() => /** @type {any} */ (window).navigation.currentEntry.index);
+
+/** Waits for the game to settle on the history entry `index`, off any extra Back entry. */
+const settledAt = (
+	/** @type {import('@playwright/test').Page} */ page,
+	/** @type {number} */ index
+) =>
+	page.waitForFunction(
+		(index) =>
+			/** @type {any} */ (window).navigation.currentEntry.index === index && !history.state?.guard,
+		index
+	);
+
 test('a reload under a full-screen ad mark leaves home one Back press from leaving', async ({
 	page
 }) => {
@@ -827,6 +842,7 @@ test('a reload under a full-screen ad mark leaves home one Back press from leavi
 	await page.goto('/icons/icon-192.png');
 	await open(page, { unlocked: 4 });
 	const url = page.url();
+	const home = await homeEntry(page);
 	await page.getByRole('button', { name: /Levels/ }).click();
 	await page.waitForFunction(() => Boolean(history.state?.guard));
 	// A full-screen ad marks the address over the app's own Back entry, then the tab reloads.
@@ -834,8 +850,7 @@ test('a reload under a full-screen ad mark leaves home one Back press from leavi
 	await page.reload();
 	await expect(page.getByRole('button', { name: /Play.*Level 4/ })).toBeVisible();
 	await expect(page).toHaveURL(url);
-	await page.waitForFunction(() => !history.state?.guard);
-	await page.waitForTimeout(300);
+	await settledAt(page, home);
 	await page.goBack();
 	await expect(page).toHaveURL(/icon-192\.png$/);
 });
@@ -844,15 +859,16 @@ test('after a reload under a full-screen ad mark, Forward brings no mark back', 
 	page
 }) => {
 	await open(page, { unlocked: 4 });
+	const home = await homeEntry(page);
 	await page.getByRole('button', { name: /Levels/ }).click();
 	await page.waitForFunction(() => Boolean(history.state?.guard));
 	await page.evaluate(() => (location.hash = 'google_vignette'));
 	await page.reload();
 	await expect(page.getByRole('button', { name: /Play.*Level 4/ })).toBeVisible();
-	await page.waitForFunction(() => !history.state?.guard);
-	await page.waitForTimeout(300);
+	await settledAt(page, home);
+	// Forward steps over the Levels screen's Back entry onto the entry the mark was dropped from.
 	await page.goForward();
-	await page.waitForTimeout(300);
+	await settledAt(page, home + 2);
 	await expect(page).not.toHaveURL(/#/);
 	await page.getByRole('button', { name: /Levels/ }).click();
 	await expect(page.getByRole('heading', { name: 'Levels' })).toBeVisible();
