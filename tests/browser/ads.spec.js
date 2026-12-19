@@ -840,6 +840,26 @@ test('a reload under a full-screen ad mark leaves home one Back press from leavi
 	await expect(page).toHaveURL(/icon-192\.png$/);
 });
 
+test('after a reload under a full-screen ad mark, Forward brings no mark back', async ({
+	page
+}) => {
+	await open(page, { unlocked: 4 });
+	await page.getByRole('button', { name: /Levels/ }).click();
+	await page.waitForFunction(() => Boolean(history.state?.guard));
+	await page.evaluate(() => (location.hash = 'google_vignette'));
+	await page.reload();
+	await expect(page.getByRole('button', { name: /Play.*Level 4/ })).toBeVisible();
+	await page.waitForFunction(() => !history.state?.guard);
+	await page.waitForTimeout(300);
+	await page.goForward();
+	await page.waitForTimeout(300);
+	await expect(page).not.toHaveURL(/#/);
+	await page.getByRole('button', { name: /Levels/ }).click();
+	await expect(page.getByRole('heading', { name: 'Levels' })).toBeVisible();
+	await page.goBack();
+	await expect(page.getByRole('button', { name: /Play.*Level 4/ })).toBeVisible();
+});
+
 test('opening the game with a full-screen ad mark and no game entry below drops the mark', async ({
 	page
 }) => {
