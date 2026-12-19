@@ -225,6 +225,61 @@ test('leaving a won puzzle before its results takes the confetti with it', async
 	expect(await effectsShown(page)).toBe(false);
 });
 
+test('leaving a won puzzle while its confetti falls takes the confetti with it', async ({
+	page
+}) => {
+	await page.clock.install();
+	await page.setViewportSize({ width: 412, height: 800 });
+	// A buyer: no home screen ad box clears the effects, so leaving the puzzle has to.
+	await stubLoader(page, 'async () => true');
+	await page.addInitScript(() => localStorage.setItem('ihtfy-ad-free', 'x.y.z'));
+	await open(page);
+	await page.getByRole('button', { name: /Play.*Level 1/ }).click();
+	await waitForBoard(page);
+	await solveBoard(page);
+	await expect(page.locator('[data-state="won"]')).toBeVisible();
+	// The confetti starts 0.45 s after the win and the results screen opens at 1.3 s.
+	await page.clock.runFor(700);
+	expect(await effectsShown(page, true)).toBe(true);
+	await page.goBack();
+	await expect(page.getByRole('button', { name: /Play.*Level 2/ })).toBeVisible();
+	expect(await effectsShown(page, true)).toBe(false);
+	await page.clock.runFor(1_000);
+	expect(await effectsShown(page)).toBe(false);
+});
+
+test('sparks from a gift opened just before the home screen ad shows go when it shows', async ({
+	page
+}) => {
+	await page.clock.install({ time: new Date('2026-06-15T12:00:00') });
+	await page.setViewportSize({ width: 412, height: 800 });
+	await stubLoader(page);
+	await open(page, {
+		coins: 0,
+		gift: { last: '2020-01-01', streak: 3 },
+		stats: { solved: 1 },
+		achievements: { first: '2026-01-01' }
+	});
+	await page
+		.getByRole('dialog', { name: 'Daily gift' })
+		.getByRole('button', { name: 'Close' })
+		.click();
+	await finishLevel(page);
+	await page.getByRole('button', { name: 'Levels' }).click();
+	await page.getByRole('button', { name: 'Back' }).click();
+	// The gift button floats over the bottom, so the box waits for the gift.
+	await expect(page.getByRole('button', { name: /Play.*Level 2/ })).toBeVisible();
+	await expect(page.locator('.ad-box')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Open your daily gift' }).click();
+	// Time stands still from here, so the sparks are still flying when the box shows.
+	await page.clock.pauseAt(new Date('2026-06-15T12:30:00'));
+	await page.getByRole('button', { name: 'Open gift' }).click();
+	expect(await effectsShown(page, true)).toBe(true);
+	await page.getByRole('button', { name: 'Collect' }).click();
+	await expect(page.locator('.ad-box')).toHaveCount(1);
+	expect(await effectsShown(page, true)).toBe(false);
+});
+
 test('Blitz confetti keeps falling as the next board drops in', async ({ page }) => {
 	await page.clock.install();
 	await page.setViewportSize({ width: 412, height: 800 });

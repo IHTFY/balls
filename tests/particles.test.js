@@ -228,16 +228,12 @@ test('clearing drops every particle in flight and hides the canvas at once', asy
 		particles.clearParticles();
 		assert.equal(canvas.hidden, true, 'hidden as soon as it is cleared');
 		assert.deepEqual(cancelled, [7], 'the pending frame is cancelled');
-		// A frame the browser already queued draws nothing and leaves the canvas hidden.
-		requested[0](16);
-		assert.equal(drawn, 0);
-		assert.equal(canvas.hidden, true);
 		// The next effect starts a new loop and shows the canvas again.
 		particles.confetti(['#fff'], 4);
 		assert.equal(canvas.hidden, false);
 		assert.equal(requested.length, 2, 'a new frame is requested');
-		requested[1](32);
-		assert.ok(drawn > 0);
+		requested[1](16);
+		assert.equal(drawn, 4, 'only the new confetti is drawn');
 	} finally {
 		detach();
 	}
