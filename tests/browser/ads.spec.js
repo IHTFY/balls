@@ -729,7 +729,7 @@ test('with the play ad beside the puzzle, no full-screen ad follows the results 
 	expect(await page.evaluate(() => /** @type {any} */ (window).__asked)).toBeUndefined();
 });
 
-test('widening the results screen until the play ad shows beside it drops the full-screen ad', async ({
+test('widening the results screen until the play ad shows beside it drops the full-screen ad, even narrowed again', async ({
 	page
 }) => {
 	// Two levels drawn at 1600 px wide: WebKit on CI needs more than the default 30 s.
@@ -746,6 +746,8 @@ test('widening the results screen until the play ad shows beside it drops the fu
 	await expect(page.locator('.ad-box')).toHaveCount(0);
 	await page.setViewportSize({ width: 1600, height: 900 });
 	await expect(page.locator('.ad-box[data-ad-size="300x600"] ins.adsbygoogle')).toHaveCount(1);
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await expect(page.locator('.ad-box')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Next ›' }).click();
 	await waitForBoard(page);
 	await expect(page.getByText('Level 3', { exact: true })).toBeVisible();

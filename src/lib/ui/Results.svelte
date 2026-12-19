@@ -33,6 +33,12 @@
 	// svelte-ignore state_referenced_locally
 	const breakNext =
 		(result.mode === 'level' || result.mode === 'zen') && !playPlacement() && breakDue();
+	// Whether the play ad has been beside this screen since it opened: a window widened and
+	// narrowed again has still shown it, so no full-screen ad follows.
+	let besideSeen = false;
+	$effect(() => {
+		if (playPlacement() && !isBuyer()) besideSeen = true;
+	});
 	const wanted = $derived(
 		adForScreen('results', {
 			buyer: isBuyer(),
@@ -180,8 +186,7 @@
 				<button class="secondary" onclick={onreplay}>Replay</button>
 			{/if}
 			{#if result.mode !== 'daily'}
-				<!-- The window may have widened since this screen opened, bringing the play ad. -->
-				<button class="primary" onclick={() => onnext(breakNext && !playPlacement())}
+				<button class="primary" onclick={() => onnext(breakNext && !besideSeen)}
 					>{blitz ? 'Play again' : 'Next ›'}</button
 				>
 			{/if}
