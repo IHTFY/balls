@@ -755,6 +755,11 @@ test('pressing Back out of results after beforeAd lets Home taps work immediatel
 	await page.getByRole('button', { name: 'Next ›' }).click();
 	await page.evaluate(() => {
 		/** @type {any} */ (window).__audioLog.length = 0;
+		// The game's clock stands still from the ad's start until the tap below, so the tap lands
+		// inside the 2 s wait for the ad to cover the game however slow the browser is.
+		const now = performance.now();
+		/** @type {any} */ (window).__realNow = performance.now.bind(performance);
+		performance.now = () => now;
 	});
 	await breakCall(page, 'start');
 	await expect
@@ -763,8 +768,9 @@ test('pressing Back out of results after beforeAd lets Home taps work immediatel
 	await page.goBack();
 	const levels = page.getByRole('button', { name: /Levels/ });
 	await expect(levels).toBeVisible();
-	// Tap immediately (well within the 2 s ad-cover window): it must open Levels and resume audio.
+	// A tap inside the 2 s wait must still open Levels and resume audio.
 	await levels.click();
+	await page.evaluate(() => (performance.now = /** @type {any} */ (window).__realNow));
 	await expect(page.getByRole('heading', { name: 'Levels' })).toBeVisible();
 	await expect
 		.poll(() => page.evaluate(() => /** @type {any} */ (window).__audioLog))
