@@ -796,6 +796,8 @@ const breakCall = (
 test('a full-screen ad may come between two levels, never on top of a results ad', async ({
 	page
 }) => {
+	// Three levels drawn: WebKit on CI needs more than the default 30 s.
+	test.slow();
 	await withBreaks(page);
 	await open(page);
 	await finishLevel(page);
