@@ -409,7 +409,11 @@
 			class="tool lit"
 			aria-label="Undo"
 			onclick={undo}
-			disabled={session.loading || !game.history.length || game.won || finishing}
+			disabled={session.loading ||
+				!!session.result ||
+				!game.history.length ||
+				game.won ||
+				finishing}
 		>
 			<span class="bubble"><Undo2 size={22} /></span><span>Undo</span>
 		</button>
@@ -417,7 +421,11 @@
 			class="tool lit"
 			aria-label="Restart"
 			onclick={() => game.restart()}
-			disabled={session.loading || !game.history.length || game.won || finishing}
+			disabled={session.loading ||
+				!!session.result ||
+				!game.history.length ||
+				game.won ||
+				finishing}
 		>
 			<span class="bubble"><RotateCcw size={22} /></span><span>Restart</span>
 		</button>

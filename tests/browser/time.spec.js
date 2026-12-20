@@ -196,17 +196,27 @@ test('Blitz pauses between boards and resumes on the next board', async ({ page 
 const tapNow = (/** @type {import('@playwright/test').Page} */ page, /** @type {number} */ i) =>
 	page.locator(`[data-tube="${i}"]`).dispatchEvent('click');
 
-test('a Blitz run that has expired takes no taps', async ({ page }) => {
+test('a Blitz run that has expired takes no taps or moves back', async ({ page }) => {
 	await open(page, { settings: { music: false, reducedMotion: true } });
 	await page.getByRole('button', { name: /Blitz/ }).click();
 	await waitForBoard(page);
 	await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
-	const { tubes } = await readBoard(page);
+	const { tubes, capacity } = await readBoard(page);
+	const [from, to] = (solve(tubes, capacity).moves ?? [])[0];
+	await tapNow(page, from);
+	await tapNow(page, to);
+	const undo = page.getByRole('button', { name: 'Undo' });
+	const restart = page.getByRole('button', { name: 'Restart' });
+	await expect(undo).toBeEnabled();
+	await expect(restart).toBeEnabled();
 	await page.clock.fastForward(100_000);
 	expect(await blitzLeft(page)).toBe(0);
+	await expect(undo).toBeDisabled();
+	await expect(restart).toBeDisabled();
+	const after = await readBoard(page);
 	await tapNow(
 		page,
-		tubes.findIndex((tube) => tube.length > 0)
+		after.tubes.findIndex((tube) => tube.length > 0)
 	);
 	await expect(page.locator('.tube.selected')).toHaveCount(0);
 });
