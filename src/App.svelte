@@ -215,6 +215,13 @@
 		// A full-screen ad adds #google_vignette to the address as it shows and steps Back off
 		// it as it closes, landing on the guard entry again. Neither step is the player's.
 		if (history.state?.guard || location.hash === AD_HASH) return;
+		// Forward onto an entry above the extra one, such as a closed ad's entry once its mark is
+		// gone, is no step back in the game: undo it.
+		if (forward) {
+			dropping = true;
+			history.back();
+			return;
+		}
 		back();
 		if (!atHome) pushGuard();
 	}
