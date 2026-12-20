@@ -971,20 +971,6 @@ for (const backFirst of [false, true])
 		await expect(page.getByRole('button', { name: /Play.*Level 3/ })).toBeVisible();
 	});
 
-test('a reload that brings back a full-screen ad mark leaves Back working', async ({ page }) => {
-	await open(page, { unlocked: 4 });
-	await page.evaluate(() => (location.hash = 'google_vignette'));
-	await page.reload();
-	await expect(page).not.toHaveURL(/#/);
-	await page.getByRole('button', { name: /Levels/ }).click();
-	await page.getByRole('button', { name: /^Level 3,/ }).click();
-	await waitForBoard(page);
-	await page.goBack();
-	await expect(page.getByRole('heading', { name: 'Levels' })).toBeVisible();
-	await page.goBack();
-	await expect(page.getByRole('button', { name: /Play.*Level 4/ })).toBeVisible();
-});
-
 /** The index of the history entry the game is on, from the Navigation API every test engine has. */
 const homeEntry = (/** @type {import('@playwright/test').Page} */ page) =>
 	page.evaluate(() => /** @type {any} */ (window).navigation.currentEntry.index);
@@ -999,6 +985,87 @@ const settledAt = (
 			/** @type {any} */ (window).navigation.currentEntry.index === index && !history.state?.guard,
 		index
 	);
+
+test("Forward onto a closed full-screen ad's entry leaves Back working", async ({ page }) => {
+	// Two levels and a full-screen ad: WebKit on a busy machine nears the default 30 s.
+	test.slow();
+	await withBreaks(page);
+	await open(page);
+	const home = await homeEntry(page);
+	await finishLevel(page);
+	await page.getByRole('button', { name: 'Next ›' }).click();
+	await waitForBoard(page);
+	await breakDue(page);
+	await solveBoard(page);
+	await page.getByRole('button', { name: 'Next ›' }).click();
+	await breakCall(page, 'start');
+	await page.evaluate(() => /** @type {any} */ (window).__break.vignette());
+	await expect(page).toHaveURL(/#google_vignette$/);
+	await page.evaluate(() => /** @type {any} */ (window).__break.closeVignette(false));
+	await waitForBoard(page);
+	await expect(page).not.toHaveURL(/#/);
+	await page.goBack();
+	await expect(page.getByRole('button', { name: /Play.*Level 3/ })).toBeVisible();
+	// The ad's own entry is still ahead; Forward may reach it after the ad is long gone.
+	await page.goForward();
+	await expect(page).not.toHaveURL(/#/);
+	await expect(page.getByRole('button', { name: /Play.*Level 3/ })).toBeVisible();
+	// Forward lands two entries up; the game steps back off both to home's own entry.
+	await settledAt(page, home);
+	await page.getByRole('button', { name: /Levels/ }).click();
+	await expect(page.getByRole('heading', { name: 'Levels' })).toBeVisible();
+	await page.goBack();
+	await expect(page.getByRole('button', { name: /Play.*Level 3/ })).toBeVisible();
+});
+
+test("Forward during play onto a closed full-screen ad's entry keeps the puzzle open", async ({
+	page
+}) => {
+	// Two levels and a full-screen ad: WebKit on a busy machine nears the default 30 s.
+	test.slow();
+	await withBreaks(page);
+	await open(page);
+	const home = await homeEntry(page);
+	await finishLevel(page);
+	await page.getByRole('button', { name: 'Next ›' }).click();
+	await waitForBoard(page);
+	await breakDue(page);
+	await solveBoard(page);
+	await page.getByRole('button', { name: 'Next ›' }).click();
+	await breakCall(page, 'start');
+	await page.evaluate(() => /** @type {any} */ (window).__break.vignette());
+	await page.evaluate(() => /** @type {any} */ (window).__break.closeVignette(false));
+	await waitForBoard(page);
+	// The ad's entry sits above the puzzle's extra one. The first Forward drops its mark, the
+	// second finds it plain; each is undone and the puzzle stays.
+	for (let i = 0; i < 2; i++) {
+		await page.goForward();
+		await page.waitForFunction(
+			(index) =>
+				/** @type {any} */ (window).navigation.currentEntry.index === index && history.state?.guard,
+			home + 1
+		);
+		await expect(page).not.toHaveURL(/#/);
+		await expect(page.locator('[data-tube]').first()).toBeVisible();
+		await expect(page.getByRole('button', { name: /Play.*Level/ })).toHaveCount(0);
+	}
+	await page.goBack();
+	await expect(page.getByRole('button', { name: /Play.*Level 3/ })).toBeVisible();
+});
+
+test('a reload that brings back a full-screen ad mark leaves Back working', async ({ page }) => {
+	await open(page, { unlocked: 4 });
+	await page.evaluate(() => (location.hash = 'google_vignette'));
+	await page.reload();
+	await expect(page).not.toHaveURL(/#/);
+	await page.getByRole('button', { name: /Levels/ }).click();
+	await page.getByRole('button', { name: /^Level 3,/ }).click();
+	await waitForBoard(page);
+	await page.goBack();
+	await expect(page.getByRole('heading', { name: 'Levels' })).toBeVisible();
+	await page.goBack();
+	await expect(page.getByRole('button', { name: /Play.*Level 4/ })).toBeVisible();
+});
 
 test('a reload under a full-screen ad mark leaves home one Back press from leaving', async ({
 	page

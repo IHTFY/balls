@@ -194,6 +194,9 @@ export const breakDue = () => /** @type {any} */ (window).ihtfyAds?.breakReady?.
 const AD_COVERS_MS = 2000;
 let onBreak = false;
 
+/** Whether a full-screen ad is under way: asked for and not yet over. */
+export const onAdBreak = () => onBreak;
+
 /**
  * Shows a full-screen ad, if one is ready, and then calls `go`; with none it calls it at once.
  * `pause` runs as the ad starts and `resume` as it ends. If the player has left by then
