@@ -806,11 +806,27 @@ for (const backFirst of [false, true])
 		await expect(page.getByRole('button', { name: /Play.*Level 3/ })).toBeVisible();
 	});
 
+/** The index of the history entry the game is on, from the Navigation API every test engine has. */
+const homeEntry = (/** @type {import('@playwright/test').Page} */ page) =>
+	page.evaluate(() => /** @type {any} */ (window).navigation.currentEntry.index);
+
+/** Waits for the game to settle on the history entry `index`, off any extra Back entry. */
+const settledAt = (
+	/** @type {import('@playwright/test').Page} */ page,
+	/** @type {number} */ index
+) =>
+	page.waitForFunction(
+		(index) =>
+			/** @type {any} */ (window).navigation.currentEntry.index === index && !history.state?.guard,
+		index
+	);
+
 test("Forward onto a closed full-screen ad's entry leaves Back working", async ({ page }) => {
 	// Two levels and a full-screen ad: WebKit on a busy machine nears the default 30 s.
 	test.slow();
 	await withBreaks(page);
 	await open(page);
+	const home = await homeEntry(page);
 	await finishLevel(page);
 	await page.getByRole('button', { name: 'Next ›' }).click();
 	await waitForBoard(page);
@@ -829,7 +845,8 @@ test("Forward onto a closed full-screen ad's entry leaves Back working", async (
 	await page.goForward();
 	await expect(page).not.toHaveURL(/#/);
 	await expect(page.getByRole('button', { name: /Play.*Level 3/ })).toBeVisible();
-	await page.waitForFunction(() => !history.state?.guard);
+	// Forward lands two entries up; the game steps back off both to home's own entry.
+	await settledAt(page, home);
 	await page.getByRole('button', { name: /Levels/ }).click();
 	await expect(page.getByRole('heading', { name: 'Levels' })).toBeVisible();
 	await page.goBack();
@@ -849,21 +866,6 @@ test('a reload that brings back a full-screen ad mark leaves Back working', asyn
 	await page.goBack();
 	await expect(page.getByRole('button', { name: /Play.*Level 4/ })).toBeVisible();
 });
-
-/** The index of the history entry the game is on, from the Navigation API every test engine has. */
-const homeEntry = (/** @type {import('@playwright/test').Page} */ page) =>
-	page.evaluate(() => /** @type {any} */ (window).navigation.currentEntry.index);
-
-/** Waits for the game to settle on the history entry `index`, off any extra Back entry. */
-const settledAt = (
-	/** @type {import('@playwright/test').Page} */ page,
-	/** @type {number} */ index
-) =>
-	page.waitForFunction(
-		(index) =>
-			/** @type {any} */ (window).navigation.currentEntry.index === index && !history.state?.guard,
-		index
-	);
 
 test('a reload under a full-screen ad mark leaves home one Back press from leaving', async ({
 	page

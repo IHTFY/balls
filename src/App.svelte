@@ -110,18 +110,24 @@
 	let dropTimer;
 	let entryIndex = currentEntryIndex();
 	// A full-screen ad adds #google_vignette to the address while it shows (see onpopstate). A
-	// reload or a restored tab can bring that back with no ad up. Drop the mark from the address,
-	// so Forward can't bring it back either, and step back to the app's entry under it; if that is
-	// the extra Back entry, the guard effect drops it as after any reload.
+	// reload or a restored tab can bring that back with no ad up.
 	const AD_HASH = '#google_vignette';
-	if (location.hash === AD_HASH) {
+	dropStaleAdMark();
+
+	/**
+	 * With no ad up, drops the full-screen ad's mark from the address, so Forward can't bring it
+	 * back either, and steps back to the app's entry under it; if that is the extra Back entry, the
+	 * guard effect drops it as after any reload. Returns whether it stepped back.
+	 */
+	function dropStaleAdMark() {
+		if (location.hash !== AD_HASH || onAdBreak()) return false;
 		const below = entryIndex ? navApi()?.entries?.()[entryIndex - 1] : undefined;
 		const step = below?.sameDocument && below.url?.split('#')[0] === location.href.split('#')[0];
 		history.replaceState(history.state, '', location.pathname + location.search);
-		if (step) {
-			dropping = true;
-			history.back();
-		}
+		if (!step) return false;
+		dropping = true;
+		history.back();
+		return true;
 	}
 
 	function navApi() {
@@ -219,6 +225,8 @@
 		entryIndex = currentEntryIndex();
 		clearDropTimer();
 		dropping = false;
+		// Left with an ad's mark still up, say through a link in the ad.
+		if (dropStaleAdMark()) return;
 		if (atHome && history.state?.guard) dropGuard();
 	}
 
