@@ -16,7 +16,8 @@
 
 	/**
 	 * @type {{ result: import('../state/session.svelte.js').Result,
-	 *   onnext: (breakNext: boolean) => void, onreplay: () => void, onhome: () => void }}
+	 *   onnext: (breakNext: boolean, stillDue: () => boolean) => void,
+	 *   onreplay: () => void, onhome: () => void }}
 	 */
 	let { result, onnext, onreplay, onhome } = $props();
 
@@ -35,7 +36,7 @@
 	const breakNext =
 		(result.mode === 'level' || result.mode === 'zen') && !playPlacement() && breakDue();
 	// Whether the play ad has been beside this screen since it opened: a window widened and
-	// narrowed again has still shown it, so no full-screen ad follows.
+	// narrowed again has still shown it, so no full-screen ad follows, asked for or not.
 	let besideSeen = false;
 	$effect(() => {
 		if (playPlacement() && !isBuyer()) besideSeen = true;
@@ -188,7 +189,7 @@
 				<button class="secondary" onclick={onreplay}>Replay</button>
 			{/if}
 			{#if result.mode !== 'daily'}
-				<button class="primary" onclick={() => onnext(breakNext && !besideSeen)}
+				<button class="primary" onclick={() => onnext(breakNext && !besideSeen, () => !besideSeen)}
 					>{blitz ? 'Play again' : 'Next ›'}</button
 				>
 			{/if}

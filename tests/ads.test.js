@@ -539,6 +539,19 @@ test('a break that shows no ad goes on without pausing', async () => {
 	assert.deepEqual(g.log, ['go']);
 });
 
+test('a break no longer allowed as its ad starts is refused and goes on', async () => {
+	const ads = breakLoader();
+	const { breakThen } = await loadAds();
+	const g = game();
+	let allowed = true;
+	breakThen({ ...g, allowed: () => allowed });
+	allowed = false;
+	assert.equal(ads.ask.beforeAd(), false);
+	ads.finish?.(false);
+	await tick();
+	assert.deepEqual(g.log, ['go']);
+});
+
 /** A click on the game (or outside `#app`), on a button or beside one; true when it passed through. */
 function click(button = true, inside = true) {
 	const event = new Event('click', { cancelable: true });
