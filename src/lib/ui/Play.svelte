@@ -255,7 +255,7 @@
 
 	/** @param {[number, number][]} moves single-ball moves that win from here */
 	function playFinish(moves) {
-		if (left || session.loading || finishing || game.won) return;
+		if (left || session.loading || session.result || finishing || game.won) return;
 		const board = game.start;
 		finishing = true;
 		run = 0;
@@ -264,6 +264,7 @@
 			if (
 				left ||
 				session.loading ||
+				session.result ||
 				board !== game.start ||
 				!moves.length ||
 				!canMove(game.colorTubes, ...moves[0], game.capacity)
@@ -359,7 +360,7 @@
 				targets={profile.settings.targets && !finishing}
 				{reduced}
 				{pointer}
-				onTap={(i) => !session.loading && !finishing && game.tap(i)}
+				onTap={(i) => !session.loading && !session.result && !finishing && game.tap(i)}
 			/>
 		{/if}
 		{#if coaching && !session.loading && !game.won}
@@ -457,13 +458,14 @@
 {#if showResult && session.result}
 	<Results
 		result={session.result}
-		onnext={(breakNext) => {
+		onnext={(breakNext, stillDue) => {
 			sound.tap();
 			if (!breakNext) return next();
 			const { result } = session;
 			breakThen({
 				// The phone's back button works under an ad, so the player may have left.
 				here: () => session.result === result && nav.screen === 'play',
+				allowed: stillDue,
 				pause: () => {
 					silenceForAd(true);
 					// So no key press reaches the button under the ad.

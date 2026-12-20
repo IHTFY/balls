@@ -200,12 +200,14 @@ export const onAdBreak = () => onBreak;
 /**
  * Shows a full-screen ad, if one is ready, and then calls `go`; with none it calls it at once.
  * `pause` runs as the ad starts and `resume` as it ends. If the player has left by then
- * (`here` is false), the ad is refused, or `go` is skipped. Until the ad covers the game, the
+ * (`here` is false), the ad is refused, or `go` is skipped. `allowed` is asked as the ad
+ * starts: false refuses it, and the game goes on. Until the ad covers the game, the
  * game takes no clicks. If it turns out not to cover it, the next button pressed ends the wait
  * and does its own work instead of `go`.
- * @param {{ here: () => boolean, pause: () => void, resume: () => void, go: () => void }} game
+ * @param {{ here: () => boolean, allowed?: () => boolean, pause: () => void,
+ *   resume: () => void, go: () => void }} game
  */
-export function breakThen({ here, pause, resume, go }) {
+export function breakThen({ here, allowed = () => true, pause, resume, go }) {
 	if (onBreak) return;
 	if (!breakDue()) return go();
 	onBreak = true;
@@ -239,7 +241,7 @@ export function breakThen({ here, pause, resume, go }) {
 			type: 'next',
 			name: 'next-level',
 			beforeAd() {
-				if (over || !here()) return false;
+				if (over || !here() || !allowed()) return false;
 				started = performance.now();
 				pause();
 			},

@@ -191,3 +191,50 @@ test('Blitz pauses between boards and resumes on the next board', async ({ page 
 	await page.clock.fastForward(10_000);
 	expect(await blitzLeft(page)).toBeLessThanOrEqual(resumed - 10);
 });
+
+/** Taps a tube with the clock paused, where a click waits for frames that never come. */
+const tapNow = (/** @type {import('@playwright/test').Page} */ page, /** @type {number} */ i) =>
+	page.locator(`[data-tube="${i}"]`).dispatchEvent('click');
+
+test('a Blitz run that has expired takes no taps', async ({ page }) => {
+	await open(page, { settings: { music: false, reducedMotion: true } });
+	await page.getByRole('button', { name: /Blitz/ }).click();
+	await waitForBoard(page);
+	await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+	const { tubes } = await readBoard(page);
+	await page.clock.fastForward(100_000);
+	expect(await blitzLeft(page)).toBe(0);
+	await tapNow(
+		page,
+		tubes.findIndex((tube) => tube.length > 0)
+	);
+	await expect(page.locator('.tube.selected')).toHaveCount(0);
+});
+
+test('the auto-finish stops when the Blitz run expires', async ({ page }) => {
+	// One dealt board every time, with several moves left when the auto-finish takes over.
+	await page.addInitScript(() => (Math.random = () => 0.42));
+	await open(page, { settings: { music: false, reducedMotion: true, autoFinish: true } });
+	await page.getByRole('button', { name: /Blitz/ }).click();
+	await waitForBoard(page);
+	await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+	const { tubes, capacity } = await readBoard(page);
+	const finishing = page.getByText('Only moves left');
+	for (const [from, to] of solve(tubes, capacity).moves ?? []) {
+		await tapNow(page, from);
+		await tapNow(page, to);
+		// The search for a finish answers from a worker, in real time.
+		const took = await finishing.waitFor({ timeout: 500 }).then(
+			() => true,
+			() => false
+		);
+		if (took) break;
+	}
+	await expect(finishing).toBeVisible();
+	await page.clock.fastForward(100_000);
+	expect(await blitzLeft(page)).toBe(0);
+	const left = await readBoard(page);
+	await page.clock.runFor(1000);
+	expect(await readBoard(page)).toEqual(left);
+	await expect(page.locator('[data-state="playing"]')).toBeVisible();
+});

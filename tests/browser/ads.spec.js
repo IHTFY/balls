@@ -868,6 +868,30 @@ test('widening the results screen until the play ad shows beside it drops the fu
 	expect(await page.evaluate(() => /** @type {any} */ (window).__asked)).toBeUndefined();
 });
 
+test('a full-screen ad still on its way is refused once the play ad shows beside the results', async ({
+	page
+}) => {
+	// Two levels, the second ending at 1600 px wide: WebKit on CI needs more than the default 30 s.
+	test.slow();
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await withBreaks(page);
+	await open(page);
+	await finishLevel(page);
+	await page.getByRole('button', { name: 'Next ›' }).click();
+	await waitForBoard(page);
+	await breakDue(page);
+	await solveBoard(page);
+	await page.getByRole('button', { name: 'Next ›' }).click();
+	await page.waitForFunction(() => Boolean(/** @type {any} */ (window).__break));
+	await page.setViewportSize({ width: 1600, height: 900 });
+	await expect(page.locator('.ad-box[data-ad-size="300x600"] ins.adsbygoogle')).toHaveCount(1);
+	expect(await breakCall(page, 'start')).toBe(false);
+	// The loader answers a refused ad as one that did not show.
+	await breakCall(page, 'none');
+	await waitForBoard(page);
+	await expect(page.getByText('Level 3', { exact: true })).toBeVisible();
+});
+
 test('leaving the results under a full-screen ad starts no level when it ends', async ({
 	page
 }) => {
@@ -1055,10 +1079,19 @@ test("Forward during play onto a closed full-screen ad's entry keeps the puzzle 
 	await expect(page.getByRole('button', { name: /Play.*Level 3/ })).toBeVisible();
 });
 
+/**
+ * Reloads with a full-screen ad's mark as a new entry on top. Pushing it, unlike setting
+ * `location.hash`, fires no popstate, so the running app leaves it for startup to drop.
+ */
+async function reloadUnderAdMark(/** @type {import('@playwright/test').Page} */ page) {
+	await page.evaluate(() => history.pushState(null, '', '#google_vignette'));
+	await expect(page).toHaveURL(/#google_vignette$/);
+	await page.reload();
+}
+
 test('a reload that brings back a full-screen ad mark leaves Back working', async ({ page }) => {
 	await open(page, { unlocked: 4 });
-	await page.evaluate(() => (location.hash = 'google_vignette'));
-	await page.reload();
+	await reloadUnderAdMark(page);
 	await expect(page).not.toHaveURL(/#/);
 	await page.getByRole('button', { name: /Levels/ }).click();
 	await page.getByRole('button', { name: /^Level 3,/ }).click();
@@ -1080,8 +1113,7 @@ test('a reload under a full-screen ad mark leaves home one Back press from leavi
 	await page.getByRole('button', { name: /Levels/ }).click();
 	await page.waitForFunction(() => Boolean(history.state?.guard));
 	// A full-screen ad marks the address over the app's own Back entry, then the tab reloads.
-	await page.evaluate(() => (location.hash = 'google_vignette'));
-	await page.reload();
+	await reloadUnderAdMark(page);
 	await expect(page.getByRole('button', { name: /Play.*Level 4/ })).toBeVisible();
 	await expect(page).toHaveURL(url);
 	await settledAt(page, home);
@@ -1096,8 +1128,7 @@ test('after a reload under a full-screen ad mark, Forward brings no mark back', 
 	const home = await homeEntry(page);
 	await page.getByRole('button', { name: /Levels/ }).click();
 	await page.waitForFunction(() => Boolean(history.state?.guard));
-	await page.evaluate(() => (location.hash = 'google_vignette'));
-	await page.reload();
+	await reloadUnderAdMark(page);
 	await expect(page.getByRole('button', { name: /Play.*Level 4/ })).toBeVisible();
 	await settledAt(page, home);
 	// Forward steps over the Levels screen's Back entry onto the entry the mark was dropped from.
