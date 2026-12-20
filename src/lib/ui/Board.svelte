@@ -1,5 +1,6 @@
 <script>
 	import ArrowBigDown from '@lucide/svelte/icons/arrow-big-down';
+	import { onDestroy } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { computeLayout, slotCenter } from '../game/layout.js';
 	import { burst, confetti, shimmer } from '../fx/particles.js';
@@ -177,6 +178,19 @@
 
 	const PRAISE = ['Sorted!', 'Nice!', 'Great!', 'Superb!', 'Amazing!', 'Unstoppable!'];
 
+	// Effects still on their way when the board goes are dropped, so none start over the next
+	// screen or its ad. Play clears those in flight when the player leaves it.
+	/** @type {SvelteSet<ReturnType<typeof setTimeout>>} */
+	const effectTimers = new SvelteSet();
+	const later = (/** @type {() => void} */ fn, /** @type {number} */ ms) => {
+		const timer = setTimeout(() => {
+			effectTimers.delete(timer);
+			fn();
+		}, ms);
+		effectTimers.add(timer);
+	};
+	onDestroy(() => effectTimers.forEach(clearTimeout));
+
 	$effect(() =>
 		game.on((event) => {
 			if (event.type === 'invalid') {
@@ -193,7 +207,7 @@
 			} else if (event.type === 'complete') {
 				const rect = tubeRect(event.tube);
 				const color = skin.colors[event.color % skin.colors.length];
-				setTimeout(
+				later(
 					() => {
 						burst(
 							rect.left + rect.width / 2,
@@ -227,9 +241,9 @@
 					big: false
 				});
 			} else if (event.type === 'reveal') {
-				setTimeout(() => shimmer(tubeRect(event.tube), '#fff', 8), 250);
+				later(() => shimmer(tubeRect(event.tube), '#fff', 8), 250);
 			} else if (event.type === 'win') {
-				setTimeout(
+				later(
 					() => {
 						confetti([...skin.colors.slice(0, 8), '#ffffff']);
 						if (reduced) return;
