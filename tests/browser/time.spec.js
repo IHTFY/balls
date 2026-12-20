@@ -233,12 +233,13 @@ test('the auto-finish stops when the Blitz run expires', async ({ page }) => {
 	for (const [from, to] of solve(tubes, capacity).moves ?? []) {
 		await tapNow(page, from);
 		await tapNow(page, to);
-		// The search for a finish answers from a worker, in real time.
-		const took = await finishing.waitFor({ timeout: 500 }).then(
-			() => true,
-			() => false
-		);
-		if (took) break;
+		// Stop where the game's own search for a finish succeeds; its worker answers in real time.
+		const now = await readBoard(page);
+		if (
+			solve(now.tubes, now.capacity, { merges: true, weight: 1, maxNodes: 3000 }).status ===
+			'solved'
+		)
+			break;
 	}
 	await expect(finishing).toBeVisible();
 	await page.clock.fastForward(100_000);
