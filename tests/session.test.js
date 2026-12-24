@@ -115,6 +115,25 @@ test('a daily on an earlier date keeps the streak, and the days after build on i
 	assert.equal(profile.daily.best, 4);
 });
 
+test('a streak goes on growing once a clock that ran a year ahead is corrected', async (t) => {
+	const days = ['2026-10-20', '2027-10-20', '2026-10-21', '2026-10-22', '2026-10-24'];
+	const played = await playDailies(t, days);
+	assert.deepEqual(
+		played.map((p) => p.streak),
+		// The year ahead breaks the streak as missed days do, and so does the 23rd.
+		[1, 1, 1, 2, 1]
+	);
+});
+
+test('a day already done when it comes, while a clock ran ahead, is not a missed day', async (t) => {
+	const days = ['2026-10-20', '2026-10-23', '2026-10-21', '2026-10-22', '2026-10-24'];
+	const played = await playDailies(t, days);
+	assert.deepEqual(
+		played.map((p) => p.streak),
+		[1, 1, 1, 2, 3]
+	);
+});
+
 test('a date whose daily was already finished adds nothing to the streak again', async (t) => {
 	const days = ['2026-10-20', '2026-10-21'];
 	const played = await playDailies(t, [...days, ...days, '2026-10-22']);

@@ -157,7 +157,7 @@
 			<small>
 				{#if dailyDone}✓ Done · next in {untilTomorrow}{:else}New puzzle today!{/if}
 			</small>
-			{#if profile.daily.streak && streakAlive(profile.daily.last, today)}<span class="pill"
+			{#if profile.daily.streak && streakAlive(profile.daily, today)}<span class="pill"
 					><Flame size={12} /> {profile.daily.streak}</span
 				>{/if}
 		</button>

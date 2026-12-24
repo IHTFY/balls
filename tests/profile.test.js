@@ -422,12 +422,17 @@ test('dates use the local calendar', () => {
 	assert.ok(!isNextDay('2026-03-08', '2026-03-10'));
 });
 
-test('a streak shows through the day after it, and on any earlier date', () => {
-	assert.ok(streakAlive('2026-12-31', '2026-12-31'));
-	assert.ok(streakAlive('2026-12-31', '2027-01-01'));
-	assert.ok(streakAlive('2027-01-01', '2026-12-31'));
-	assert.ok(!streakAlive('2026-12-31', '2027-01-02'));
-	assert.ok(!streakAlive(null, '2026-12-31'));
+test('a streak shows until a day goes by without its daily, and on any earlier date', () => {
+	const done = { '2027-01-02': { moves: 9, stars: 3, seconds: 20 } };
+	const alive = (/** @type {string | null} */ last, /** @type {string} */ today) =>
+		streakAlive({ last, done }, today);
+	assert.ok(alive('2026-12-31', '2026-12-31'));
+	assert.ok(alive('2026-12-31', '2027-01-01'));
+	assert.ok(alive('2027-01-01', '2026-12-31'));
+	assert.ok(!alive('2026-12-31', '2027-01-02'), 'January 1 was missed');
+	assert.ok(alive('2027-01-01', '2027-01-03'), 'January 2 is done');
+	assert.ok(!alive('2027-01-01', '2027-01-04'), 'January 3 was missed');
+	assert.ok(!alive(null, '2026-12-31'));
 });
 
 test('saved games are only resumed when they are legal positions', () => {

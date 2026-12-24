@@ -369,12 +369,18 @@ export function dateKey(date = new Date()) {
 }
 
 /**
+ * The calendar day after `date`.
+ * @param {string} date
+ */
+export function dayAfter(date) {
+	const next = new Date(`${date}T12:00:00`);
+	next.setDate(next.getDate() + 1);
+	return dateKey(next);
+}
+
+/**
  * Whether `later` is the calendar day after `earlier`.
  * @param {string} earlier
  * @param {string} later
  */
-export function isNextDay(earlier, later) {
-	const next = new Date(`${earlier}T12:00:00`);
-	next.setDate(next.getDate() + 1);
-	return dateKey(next) === later;
-}
+export const isNextDay = (earlier, later) => dayAfter(earlier) === later;
