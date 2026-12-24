@@ -563,6 +563,35 @@ test('starting another level asks first only when one has moves to lose', async 
 	assert.equal(copy.levelReplacedBy(3), 0, 'it is finished');
 });
 
+test('a tube bought for a level counts as progress in it, also with no moves', async () => {
+	const copy = await openCopy();
+	copy.profile.unlocked = 6;
+	copy.profile.tubes = 1;
+	copy.startLevel(6);
+	await settle();
+	assert.equal(copy.addTube(), 'ok');
+	copy.game.restart();
+	assert.equal(copy.game.moves, 0);
+	assert.equal(copy.levelReplacedBy(3), 6);
+	copy.persist();
+	const { tubesAdded, ...fresh } = storedGame().game;
+	oldVersionSaves({
+		mode: 'level',
+		level: 6,
+		game: { ...fresh, tubesAdded: 0, tubes: fresh.start }
+	});
+	copy.refresh();
+	assert.equal(storedGame().game.tubesAdded, 0);
+	assert.equal(copy.game.tubesAdded, tubesAdded, 'a board only dealt does not take it either');
+});
+
+test('a level saved in the wrong field is not asked about', async () => {
+	const copy = await openCopy();
+	copy.profile.unlocked = 6;
+	copy.profile.savedDaily = { mode: 'level', level: 6, game: { moves: 3 } };
+	assert.equal(copy.levelReplacedBy(3), 0);
+});
+
 /**
  * Storage as a version with one slot for every mode leaves it.
  * @param {keyof typeof starts} mode
@@ -672,6 +701,52 @@ test('a Daily finished here and played again in an old version is taken up here'
 	a.startDaily();
 	assert.equal(a.session.loading, false);
 	assert.equal(board(a), board(old));
+});
+
+test('a game an old version dropped outlives a save by a copy opened after that', async () => {
+	const a = await openCopy();
+	a.startLevel(6);
+	await settle();
+	move(a);
+	a.persist();
+	const level = board(a);
+	const old = await openCopy();
+	old.startDaily();
+	await settle();
+	oldVersionSaves({
+		mode: 'daily',
+		date: old.session.date,
+		seed: old.session.seed,
+		game: JSON.parse(JSON.stringify(old.game.snapshot()))
+	});
+	a.refresh();
+	// The old tab reloads into this version before the first copy has saved anything.
+	const later = await openCopy();
+	later.startDaily();
+	await settle();
+	move(later);
+	later.persist();
+	assert.equal(storedGame(), null);
+	a.refresh();
+	a.persist();
+	assert.equal(storedBoard('level'), level);
+	assert.equal(storedBoard('daily'), board(later));
+});
+
+test('a level finished in an old version stays finished here after it deals the next one', async () => {
+	const { a, b: old } = await twoCopies('level');
+	move(a);
+	a.persist();
+	old.refresh();
+	win(old);
+	const { stars, best, stats, unlocked } = old.profile;
+	old.startLevel(7);
+	await settle();
+	const next = JSON.parse(JSON.stringify(old.game.snapshot()));
+	oldVersionSaves({ mode: 'level', level: 7, game: next }, { stars, best, stats, unlocked });
+	a.refresh();
+	assert.equal(/** @type {any} */ (a.profile.saved).level, 7);
+	assert.equal(a.levelReplacedBy(5), 0);
 });
 
 test('an old version that only deals a puzzle does not cost the moves made in it here', async () => {

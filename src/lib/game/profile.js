@@ -109,6 +109,11 @@ export const SAVE_SLOTS = [...SLOT_OF.values()];
  * @param {unknown} mode
  */
 export const slotOf = (mode) => SLOT_OF.get(mode) ?? 'saved';
+/**
+ * Whether the player would lose something with a saved game: moves, or a tube they paid for.
+ * @param {any} s
+ */
+export const hasProgress = (s) => s?.game?.moves > 0 || s?.game?.tubesAdded > 0;
 
 const isRecord = (/** @type {unknown} */ v) =>
 	typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -327,21 +332,24 @@ function finishedBetween(s, before, after) {
 }
 
 /**
- * The profile stored by a copy still running a version with one saved game for every mode, with
- * the games it dropped taken from `base`, the save this copy last read or wrote. That version
- * keeps nothing that says which game it finished, so an empty slot says its game is over only
- * when that puzzle's record changed too. It deals a puzzle afresh when it knew of no game, so a
- * board with no moves replaces no moves. A game it only ran the clock of keeps its revision, so
- * the next move made there counts as one.
+ * The profile another copy stored, with the saved games it does not know of taken from `base`, the
+ * save this copy last read or wrote. A version with one saved game for every mode drops the
+ * others, and a copy opened after that never sees them. This version leaves a mark for a game it
+ * finished and the older one does not, so an empty slot says its game is over only when that
+ * puzzle's record changed too.
+ * Of the games it does have, the older version deals a puzzle afresh when it knew of no game, so
+ * a board nothing was done on does not replace progress. One it only ran the clock of keeps its
+ * revision, so the next move made there counts as one.
  * @param {Profile} base
  * @param {Profile} theirs
+ * @param {boolean} oneSlot whether `theirs` is from the version with one saved game
  * @returns {Profile}
  */
-export function withKnownSaves(base, theirs) {
+export function withKnownSaves(base, theirs, oneSlot) {
 	const out = { ...theirs };
 	const left = /** @type {any} */ (theirs.saved);
 	// What such a version leaves of a game it finished names the attempt but not the mode.
-	if (left && !left.game && !left.mode) {
+	if (oneSlot && left && !left.game && !left.mode) {
 		out.saved = null;
 		const slot = SAVE_SLOTS.find(
 			(slot) => left.attempt && /** @type {any} */ (base[slot])?.attempt === left.attempt
@@ -351,13 +359,15 @@ export function withKnownSaves(base, theirs) {
 	for (const slot of SAVE_SLOTS) {
 		const known = /** @type {any} */ (base[slot]);
 		const read = /** @type {any} */ (out[slot]);
+		if (!known || (read && !oneSlot)) continue;
+		const over = known.game && finishedBetween(known, base, theirs);
 		const dealt =
-			read?.game?.moves === 0 &&
-			known?.game?.moves > 0 &&
+			read?.game &&
+			!hasProgress(read) &&
+			hasProgress(known) &&
 			!(read.attempt && read.attempt === known.attempt);
-		const over = !read && known?.game && finishedBetween(known, base, theirs);
-		if (dealt || (!read && !over)) out[slot] = known;
-		else if (read && !revisionOf(read) && known && same(boardOf(known), boardOf(read)))
+		if (!over && (!read || dealt)) out[slot] = known;
+		else if (read && !revisionOf(read) && same(boardOf(known), boardOf(read)))
 			out[slot] = { ...known, game: read.game };
 	}
 	return out;

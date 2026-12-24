@@ -114,8 +114,7 @@ function sync(wanted) {
 		location.reload();
 		return;
 	}
-	// A copy running a version with one saved game for every mode drops the slots it does not know.
-	const theirs = current.includes('"savedDaily":') ? read : withKnownSaves(base, read);
+	const theirs = withKnownSaves(base, read, !current.includes('"savedDaily":'));
 	const held = $state.snapshot(profile);
 	/** @type {import('../game/profile.js').Profile} */
 	const mine = { ...held };

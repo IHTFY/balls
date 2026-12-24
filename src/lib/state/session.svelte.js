@@ -10,7 +10,7 @@ import {
 	nextLevel,
 	ZEN_PRESETS
 } from '../game/levels.js';
-import { dateKey, isNextDay, SAVE_SLOTS, slotOf } from '../game/profile.js';
+import { dateKey, hasProgress, isNextDay, SAVE_SLOTS, slotOf } from '../game/profile.js';
 import { MAX_ADDED_TUBES } from '../game/rules.js';
 import { dailyCoins, levelCoins, MAX_SCORE, rankFor, scoreFor, starsFor } from '../game/scoring.js';
 import { generate, search } from '../puzzles.js';
@@ -305,7 +305,7 @@ export function save(changed) {
 export const hasSave = (matches) =>
 	SAVE_SLOTS.some((slot) => {
 		const s = /** @type {any} */ (profile[slot]);
-		return !!s && s.game?.moves > 0 && matches(s);
+		return hasProgress(s) && matches(s);
 	});
 
 /**
@@ -315,15 +315,9 @@ export const hasSave = (matches) =>
  * @returns {number}
  */
 export function levelReplacedBy(level) {
-	const replaces = hasSave(
-		(s) =>
-			s.mode === 'level' &&
-			s.level !== level &&
-			Number.isInteger(s.level) &&
-			s.level >= 1 &&
-			s.level <= profile.unlocked
-	);
-	return replaces ? /** @type {any} */ (profile.saved).level : 0;
+	const s = /** @type {any} */ (profile.saved);
+	const open = Number.isInteger(s?.level) && s.level >= 1 && s.level <= profile.unlocked;
+	return open && s.mode === 'level' && s.level !== level && hasProgress(s) ? s.level : 0;
 }
 
 /** @param {number} [seconds] whole seconds of active play since the previous tick */
