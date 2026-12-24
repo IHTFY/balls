@@ -25,6 +25,7 @@
 	import LevelMap from './lib/ui/LevelMap.svelte';
 	import Play from './lib/ui/Play.svelte';
 	import PlayAd from './lib/ui/PlayAd.svelte';
+	import ReplaceLevel from './lib/ui/ReplaceLevel.svelte';
 	import Settings from './lib/ui/Settings.svelte';
 	import Shop from './lib/ui/Shop.svelte';
 	import Stats from './lib/ui/Stats.svelte';
@@ -289,6 +290,8 @@
 		<ZenPicker />
 	{:else if nav.dialog === 'gift'}
 		<GiftDialog />
+	{:else if nav.dialog === 'replace'}
+		<ReplaceLevel />
 	{/if}
 
 	<Toasts />

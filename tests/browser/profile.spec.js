@@ -273,3 +273,85 @@ test('the home screen catches up on the date when the page comes back', async ({
 	await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 	await expect(daily).toContainText('New puzzle today!');
 });
+
+test('the Daily and a level both stay unfinished, and another level asks before replacing one', async ({
+	page
+}) => {
+	await open(page, { unlocked: 6, stars: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3 } });
+	const daily = page.getByRole('button', { name: /Daily/ });
+	const home = page.getByRole('button', { name: 'Home' });
+	/** Makes one move on the board that is open. */
+	const move = async () => {
+		await waitForBoard(page);
+		const { tubes, capacity } = await readBoard(page);
+		const [from, to] = (solve(tubes, capacity).moves ?? [])[0];
+		await tap(page, from);
+		await tap(page, to);
+		return readBoard(page);
+	};
+	await page.getByRole('button', { name: /Play.*Level 6/ }).click();
+	const level = await move();
+	await home.click();
+	await expect(daily).toContainText('New puzzle today!');
+	await daily.click();
+	const challenge = await move();
+	await home.click();
+	await expect(daily).toContainText('Continue');
+	await expect(page.getByRole('button', { name: /Continue.*Level 6/ })).toBeVisible();
+	await page.waitForTimeout(700);
+	await page.reload();
+
+	await daily.click();
+	await waitForBoard(page);
+	expect(await readBoard(page)).toEqual(challenge);
+	await home.click();
+	await page.getByRole('button', { name: /Levels/ }).click();
+	await page.getByRole('button', { name: /^Level 3,/ }).click();
+	const ask = page.getByRole('dialog', { name: 'Level 6 isn’t finished' });
+	await expect(ask).toBeVisible();
+	await ask.getByRole('button', { name: 'Continue Level 6' }).click();
+	await waitForBoard(page);
+	expect(await readBoard(page)).toEqual(level);
+	await page.getByRole('button', { name: 'Home' }).click();
+	await page.getByRole('button', { name: /Levels/ }).click();
+	await page.getByRole('button', { name: /^Level 3,/ }).click();
+	await ask.getByRole('button', { name: 'Start Level 3' }).click();
+	await waitForBoard(page);
+	await expect(page.getByRole('heading', { name: 'Level 3' })).toBeVisible();
+	await expect.poll(async () => (await stored(page)).saved?.level).toBe(3);
+});
+
+test('the question about an unfinished level follows what another copy does', async ({ page }) => {
+	await open(page, { unlocked: 7, stars: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3 } });
+	await page.getByRole('button', { name: /Play.*Level 7/ }).click();
+	await waitForBoard(page);
+	const { tubes, capacity } = await readBoard(page);
+	const [from, to] = (solve(tubes, capacity).moves ?? [])[0];
+	await tap(page, from);
+	await tap(page, to);
+	await page.getByRole('button', { name: 'Home' }).click();
+	await expect.poll(async () => (await stored(page)).saved?.game?.moves).toBe(1);
+	await page.getByRole('button', { name: /Levels/ }).click();
+	await page.getByRole('button', { name: /^Level 3,/ }).click();
+	await expect(page.getByRole('dialog', { name: 'Level 7 isn’t finished' })).toBeVisible();
+
+	/** Another tab's save of the level, told to this one. @param {object} change */
+	const saveElsewhere = async (change) => {
+		const other = await page.context().newPage();
+		await other.goto('/manifest.webmanifest');
+		await other.evaluate((change) => {
+			const key = 'balls.profile.v1';
+			const profile = JSON.parse(localStorage.getItem(key) ?? '{}');
+			const { revision, attempt } = profile.saved;
+			profile.saved = { ...profile.saved, attempt, ...change, revision: revision + 1000 };
+			localStorage.setItem(key, JSON.stringify(profile));
+		}, change);
+		await other.close();
+	};
+	await saveElsewhere({ level: 5 });
+	const ask = page.getByRole('dialog', { name: 'Level 5 isn’t finished' });
+	await expect(ask).toBeVisible();
+	await expect(ask.getByRole('button', { name: 'Continue Level 5' })).toBeVisible();
+	await saveElsewhere({ game: undefined });
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+});
