@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { isDeepStrictEqual } from 'node:util';
 import {
 	dateKey,
 	defaultProfile,
@@ -225,7 +226,7 @@ test('other values changed in two copies at once stay as this copy has them', ()
 		p.owned.push('sunset');
 		p.theme = 'sunset';
 		p.achievements.combo = '2026-10-02';
-		p.saved = { mode: 'daily', date: '2026-10-02', game: { moves: 1, seconds: 3 } };
+		p.saved = { mode: 'daily', date: '2026-10-02', game: { moves: 1, seconds: 3 }, revision: 2 };
 	});
 	const theirs = profileWith((p) => {
 		p.settings.sound = true;
@@ -234,7 +235,7 @@ test('other values changed in two copies at once stay as this copy has them', ()
 		p.theme = 'ocean';
 		p.skin = 'gem';
 		p.achievements.rich = '2026-10-03';
-		p.saved = { mode: 'level', level: 4, game: { moves: 9, seconds: 60 } };
+		p.saved = { mode: 'level', level: 4, game: { moves: 9, seconds: 60 }, revision: 1 };
 	});
 	const merged = mergeProfiles(base, mine, theirs);
 	assert.equal(merged.settings.sound, false);
@@ -247,108 +248,170 @@ test('other values changed in two copies at once stay as this copy has them', ()
 	assert.deepEqual(sanitizeProfile(JSON.parse(JSON.stringify(merged))), merged);
 });
 
-test('a saved game whose clock alone ran in one copy gives way to a move made in the other', () => {
-	const game = { moves: 0, seconds: 10, history: [] };
-	/** @param {object} changes */
-	const saving = (changes) =>
-		profileWith((p) => (p.saved = { mode: 'level', level: 6, game: { ...game, ...changes } }));
-	const base = saving({});
-	const ticked = saving({ seconds: 11 });
-	const movedAt = (/** @type {number} */ seconds) =>
-		saving({ moves: 1, seconds, history: [{ from: 0, to: 1, count: 1 }] });
-	const moved = movedAt(10);
-	// The clock does not go back to where the other copy's stood.
-	assert.deepEqual(mergeProfiles(base, ticked, moved).saved, movedAt(11).saved);
-	assert.deepEqual(mergeProfiles(base, moved, ticked).saved, moved.saved);
-	// With only clocks run in both, the longer one stays.
-	const clock = (/** @type {any} */ p) => p.saved.game.seconds;
-	assert.equal(clock(mergeProfiles(base, ticked, saving({ seconds: 12 }))), 12);
-	assert.equal(clock(mergeProfiles(base, saving({ seconds: 12 }), ticked)), 12);
-	// A game the other copy finished or left gives way to one played on here.
-	const left = profileWith((p) => (p.saved = null));
-	assert.deepEqual(mergeProfiles(base, moved, left).saved, moved.saved);
-	assert.equal(mergeProfiles(base, ticked, left).saved, null);
-});
+/**
+ * What a merge leaves in the saved slot, given what each copy holds there.
+ * @param {any} base
+ * @param {any} mine
+ * @param {any} theirs
+ */
+function mergeSaved(base, mine, theirs) {
+	const [b, m, t] = [base, mine, theirs].map((saved) => profileWith((p) => (p.saved = saved)));
+	return /** @type {any} */ (mergeProfiles(b, m, t).saved);
+}
 
-test('fields a saved game carries for other modes do not count as a change to it', () => {
-	const game = { moves: 0, seconds: 10, history: [] };
-	const daily = { mode: 'daily', date: '2026-10-02', level: 6, preset: 'easy', seed: 5, game };
-	const base = profileWith((p) => (p.saved = daily));
-	// This copy's clock ran, and it saved the level it last showed in the unused field.
-	const ticked = profileWith(
-		(p) => (p.saved = { ...daily, level: 1, game: { ...game, seconds: 11 } })
-	);
-	const played = { ...game, moves: 1, history: [{ from: 0, to: 1, count: 1 }] };
-	const moved = profileWith((p) => (p.saved = { ...daily, game: played }));
-	assert.deepEqual(mergeProfiles(base, ticked, moved).saved, {
-		...daily,
-		game: { ...played, seconds: 11 }
-	});
-	// The fields that name the game still do.
-	const otherDay = profileWith((p) => (p.saved = { ...daily, date: '2026-10-03' }));
-	assert.deepEqual(mergeProfiles(base, otherDay, moved).saved, otherDay.saved);
-	const otherSeed = profileWith((p) => (p.saved = { ...daily, seed: 6 }));
-	assert.deepEqual(mergeProfiles(base, otherSeed, moved).saved, otherSeed.saved);
-});
+const move = (/** @type {number} */ from) => ({ from, to: 3, count: 1 });
+/** A saved game of each mode that saves, one move in. */
+const saves = [
+	{ mode: 'level', level: 6, seed: 1 },
+	{ mode: 'daily', date: '2026-10-02', seed: 2 },
+	{ mode: 'zen', preset: 'easy', seed: 3 }
+].map((puzzle) => ({
+	...puzzle,
+	attempt: 'a',
+	game: { moves: 1, seconds: 10, history: [move(0)] },
+	revision: 100
+}));
+/**
+ * `save` with the clock at `seconds`.
+ * @param {any} save
+ * @param {number} seconds
+ */
+const at = (save, seconds) => ({ ...save, game: { ...save.game, seconds } });
+/**
+ * `save` as a version from before revisions stores it.
+ * @param {any} save
+ */
+function unnumbered(save) {
+	const old = { ...save };
+	delete old.revision;
+	delete old.attempt;
+	return old;
+}
 
-test('a game this copy made but did not save gives way to moves the other copy saved in it', () => {
-	const move = (/** @type {number} */ from) => ({ from, to: 3, count: 1 });
-	const game = {
-		start: [[1], [2]],
-		capacity: 4,
-		par: 9,
-		moves: 0,
-		seconds: 0,
-		history: [],
-		undos: 0
-	};
-	/** @param {object} changes */
-	const saving = (changes) =>
-		profileWith(
-			(p) => (p.saved = { mode: 'level', level: 6, seed: 1, game: { ...game, ...changes } })
-		);
-	const made = saving({ seconds: 3 });
-	const movedAt = (/** @type {number} */ seconds) =>
-		saving({ moves: 1, seconds, history: [move(0)] });
-	const moved = movedAt(2);
-	// Whether nothing was saved before or another puzzle was, keeping the longer clock.
-	for (const base of [profileWith((p) => (p.saved = null)), profileWith(() => {})])
-		assert.deepEqual(mergeProfiles(base, made, moved).saved, movedAt(3).saved);
-	// A different deal of the puzzle is a different game, kept as this copy has it.
-	const dealt = saving({ seconds: 3, start: [[2], [1]] });
-	assert.deepEqual(mergeProfiles(made, dealt, moved).saved, dealt.saved);
-	// A move taken back here is not undone there, though the history here is the start of theirs.
-	const twice = saving({ moves: 2, history: [move(0), move(1)] });
-	const undone = saving({ moves: 1, history: [move(0)], undos: 1 });
-	assert.deepEqual(mergeProfiles(moved, undone, twice).saved, undone.saved);
-	// Nor is a restart here, a new play of the board, whatever was saved before it.
-	const restarted = saving({ attempt: 'b' });
-	for (const base of [moved, made, profileWith((p) => (p.saved = null))]) {
-		assert.deepEqual(mergeProfiles(base, restarted, moved).saved, restarted.saved);
-		assert.deepEqual(mergeProfiles(base, restarted, twice).saved, restarted.saved);
+test('of two saved games changed at once, the one with the higher revision stays whole', () => {
+	for (const base of saves) {
+		const played = { ...base, game: { ...base.game, moves: 2, history: [move(0), move(1)] } };
+		const undone = { ...base, game: { ...base.game, moves: 0, history: [], undos: 1 } };
+		const another = { ...saves[0], level: 7, attempt: 'b' };
+		const cleared = { attempt: 'a' };
+		for (const [first, last] of [
+			[played, undone],
+			[undone, played],
+			[played, another],
+			[another, played],
+			[played, cleared],
+			[cleared, played]
+		]) {
+			const older = { ...first, revision: 101 };
+			const newer = { ...last, revision: 102 };
+			for (const from of [base, null]) {
+				assert.deepEqual(mergeSaved(from, older, newer), newer);
+				assert.deepEqual(mergeSaved(from, newer, older), newer);
+			}
+			// A copy with nothing changed here keeps what it knows to be newer.
+			assert.deepEqual(mergeSaved(newer, newer, older), newer);
+		}
 	}
-	// Played on after the restart, in either copy, it is the same play again.
-	const restartedMoved = saving({ attempt: 'b', moves: 1, history: [move(1)] });
-	assert.deepEqual(mergeProfiles(made, restarted, restartedMoved).saved, restartedMoved.saved);
-	// A replay that repeats the earlier moves is not the earlier play, nor takes up its clock.
-	const replayed = saving({ attempt: 'c', moves: 1, seconds: 1, history: [move(0)] });
-	const nothing = profileWith((p) => (p.saved = null));
-	assert.deepEqual(mergeProfiles(nothing, replayed, twice).saved, replayed.saved);
-	assert.deepEqual(mergeProfiles(nothing, replayed, movedAt(50)).saved, replayed.saved);
-	// A hint or tube used here keeps this copy's game.
-	const hinted = saving({ moves: 1, history: [move(0)], hintsUsed: 1 });
-	assert.deepEqual(mergeProfiles(moved, hinted, twice).saved, hinted.saved);
-	// So does a count that is not a whole number, without stopping the merge.
-	const odd = saving({ moves: 2, history: [move(0), move(1)], undos: { toString: 0 } });
-	assert.deepEqual(mergeProfiles(made, moved, odd).saved, moved.saved);
-	assert.deepEqual(mergeProfiles(made, odd, twice).saved, odd.saved);
 });
 
-test('a saved game with a mode that is not a string merges as any other change', () => {
-	const odd = profileWith((p) => (p.saved = { mode: { toString: 1 }, game: { history: [] } }));
-	const base = profileWith((p) => (p.saved = null));
-	assert.deepEqual(mergeProfiles(base, odd, odd).saved, odd.saved);
-	assert.deepEqual(mergeProfiles(odd, odd, base).saved, null);
+test('two saved games with the same revision settle on the same one in both copies', () => {
+	const base = saves[0];
+	const played = { ...base, revision: 101, game: { ...base.game, moves: 2 } };
+	const others = [
+		{ ...played, attempt: 'b' },
+		{ ...played, game: { ...played.game, moves: 3 } },
+		{ ...played, level: 7 },
+		{ attempt: 'a', revision: 101 },
+		{ attempt: 'b', revision: 101 }
+	];
+	for (const other of others) {
+		const settled = mergeSaved(base, played, other);
+		assert.deepEqual(mergeSaved(base, other, played), settled);
+		assert.ok([played, other].some((save) => isDeepStrictEqual(save, settled)));
+	}
+	// A win and a move of the same attempt at once: the win stays.
+	assert.deepEqual(mergeSaved(base, played, others[3]), others[3]);
+});
+
+test('a saved game keeps the longer clock of its own attempt, whichever copy it ran in', () => {
+	for (const base of saves) {
+		const played = { ...base, revision: 101, game: { ...base.game, moves: 2 } };
+		assert.deepEqual(mergeSaved(base, at(base, 15), at(base, 12)), at(base, 15));
+		assert.deepEqual(mergeSaved(base, at(base, 12), at(base, 15)), at(base, 15));
+		assert.deepEqual(mergeSaved(base, at(base, 15), played), at(played, 15));
+		assert.deepEqual(mergeSaved(base, played, at(base, 15)), at(played, 15));
+		// The clock of an earlier attempt, or of another puzzle, does not carry over.
+		const replayed = { ...base, attempt: 'b', revision: 101, game: { moves: 0, seconds: 0 } };
+		assert.deepEqual(mergeSaved(base, at(base, 15), replayed), replayed);
+		assert.deepEqual(mergeSaved(base, replayed, at(base, 15)), replayed);
+		const another = { ...base, seed: 9, revision: 101 };
+		assert.deepEqual(mergeSaved(base, at(base, 15), another), another);
+		assert.deepEqual(mergeSaved(base, another, at(base, 15)), another);
+	}
+});
+
+test('saved games from before revisions merge with each other and with numbered ones', () => {
+	for (const save of saves) {
+		const old = unnumbered(save);
+		const played = { ...old, game: { ...old.game, moves: 2, history: [move(0), move(1)] } };
+		// Only clocks ran.
+		assert.deepEqual(mergeSaved(old, old, old), old);
+		assert.deepEqual(mergeSaved(old, at(old, 12), at(old, 15)), at(old, 15));
+		assert.deepEqual(mergeSaved(old, at(old, 15), at(old, 12)), at(old, 15));
+		// A change numbered here since then is newer.
+		assert.deepEqual(mergeSaved(old, { ...played, revision: 101 }, at(old, 15)), {
+			...at(played, 15),
+			revision: 101
+		});
+		assert.deepEqual(mergeSaved(old, at(old, 12), { ...played, revision: 101 }), {
+			...at(played, 12),
+			revision: 101
+		});
+		// So is an old version's change to a game this copy only has open, and its win.
+		assert.deepEqual(mergeSaved(old, at(old, 12), played), played);
+		assert.deepEqual(mergeSaved(save, at(save, 12), played), played);
+		assert.equal(mergeSaved(save, at(save, 12), null), null);
+		// A move made here meanwhile stays; a board only dealt here gives way.
+		const moved = { ...save, revision: 500, game: { ...save.game, moves: 3 } };
+		assert.deepEqual(mergeSaved(save, moved, played), moved);
+		assert.deepEqual(mergeSaved(save, moved, null), moved);
+		const dealt = { ...save, attempt: 'b', revision: 101, game: { moves: 0, seconds: 0 } };
+		assert.deepEqual(mergeSaved(save, dealt, played), played);
+	}
+});
+
+test("an old version's clock does not cost a saved game its revision", () => {
+	for (const save of saves) {
+		// Such a version also stores what it last showed in the fields other modes use.
+		const theirs = { level: 1, date: '', preset: 'hard', ...unnumbered(at(save, 15)) };
+		assert.deepEqual(mergeSaved(save, save, theirs), at(save, 15));
+		assert.deepEqual(mergeSaved(save, at(save, 20), theirs), at(save, 20));
+		// Nor does it run on a new attempt made here, or bring back a game finished here.
+		const replayed = { ...save, attempt: 'b', revision: 101, game: { moves: 0, seconds: 0 } };
+		assert.deepEqual(mergeSaved(save, replayed, theirs), replayed);
+		const cleared = { attempt: 'a', revision: 500 };
+		assert.deepEqual(mergeSaved(save, cleared, theirs), cleared);
+	}
+});
+
+test('damaged saved games merge without an error', () => {
+	const [save] = saves;
+	const damaged = [
+		{ mode: { toString: 1 }, game: { history: [] } },
+		{ ...save, revision: 'x', attempt: { toString: 0 } },
+		{ ...save, revision: 2 ** 60 },
+		{ ...save, game: { ...save.game, undos: { toString: 0 }, seconds: 'x' } },
+		{ ...save, game: 'x' },
+		'x',
+		7,
+		true
+	];
+	for (const odd of damaged) {
+		assert.deepEqual(mergeSaved(odd, odd, odd), odd);
+		assert.deepEqual(mergeSaved(null, null, odd), odd);
+		assert.deepEqual(mergeSaved(odd, odd, null), null);
+		assert.deepEqual(mergeSaved(odd, { ...save, revision: 101 }, odd), { ...save, revision: 101 });
+	}
 });
 
 test('dates use the local calendar', () => {

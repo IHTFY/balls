@@ -75,7 +75,11 @@ export const defaultProfile = () => ({
 		streak: 0
 	},
 	tutorialDone: false,
-	/** @type {unknown} an unfinished game, checked again when resumed */
+	/**
+	 * @type {unknown} an unfinished game, checked again when resumed. Once it is finished, only
+	 * the revision and the attempt that ended it stay (see saveGame), so that open copies can tell
+	 * that from a save made before it.
+	 */
 	saved: null,
 	/** How many times progress was reset, so other open copies can tell a reset from a save. */
 	resets: 0
@@ -189,7 +193,7 @@ export function sanitizeProfile(raw) {
 }
 
 // How one value is settled when two open copies of the game both started from `base`. Every
-// rule gives the other copy's value when this copy did not change it.
+// rule but the saved game's gives the other copy's value when this copy did not change it.
 /** @typedef {(base: any, mine: any, theirs: any) => any} Rule */
 const same = (/** @type {unknown} */ a, /** @type {unknown} */ b) =>
 	JSON.stringify(a) === JSON.stringify(b);
@@ -204,80 +208,70 @@ const PUZZLE_FIELD = new Map([
 	['zen', 'preset']
 ]);
 /**
- * The puzzle a saved game is for within its mode, if the mode is one that saves. The mode is
- * looked up rather than used as a key, since a damaged save's mode may not be a string.
+ * What names a saved game's puzzle. Fields a save carries for other modes are left out. The mode
+ * is looked up rather than used as a key, since a damaged save's mode may not be a string.
  * @param {any} s
  */
-const puzzleOf = (s) => {
-	const field = PUZZLE_FIELD.get(s.mode);
-	return field && s[field];
-};
+const puzzleOf = (s) => ({ mode: s.mode, puzzle: s[PUZZLE_FIELD.get(s.mode) ?? ''], seed: s.seed });
 /**
- * What makes a saved game this game at this point: its puzzle and its board, with the clock
- * stopped at 0, since the clock runs on in every open copy. Fields a save carries for other modes
- * are left out.
+ * A saved game with its clock at 0, since the clock runs on in every open copy.
  * @param {any} s
  */
-const position = (s) =>
-	s && { mode: s.mode, puzzle: puzzleOf(s), seed: s.seed, game: { ...s.game, seconds: 0 } };
+const withoutClock = (s) => (s?.game ? { ...s, game: { ...s.game, seconds: 0 } } : s);
 /**
- * Whether two saved games are at the same point of the same game, whatever their clocks say.
+ * Whether two saved games are the same save but for their clocks.
  * @param {unknown} a
  * @param {unknown} b
  */
-export const sameGame = (a, b) => same(position(a), position(b));
-/** Counts that only go up while a game is played on, undo included. */
-const PLAYED_COUNTS = ['undos', 'hintsUsed', 'tubesAdded', 'bestCombo'];
-/** @param {unknown} n */
-const isCount = (n) => Number.isInteger(n) && /** @type {number} */ (n) >= 0;
+export const onlyClockRan = (a, b) => same(withoutClock(a), withoutClock(b));
 /**
- * Whether saved game `after` is saved game `before` played on: the same puzzle dealt the same
- * way and the same play of it (a restart or replay starts another), with every move of `before`
- * first in its history, and none of the undos, hints, added tubes, or best combo of `before`
- * missing. An undo takes a move off the history, so a history that only looks like the start of
- * another after an undo still has an undo the other lacks. A count that is not a whole number
- * of 0 or more is not compared, and the save is not taken for a game played on.
- * @param {any} before
- * @param {any} after
+ * When a saved game was last changed (see saveGame), or 0 for one saved before saves said so.
+ * @param {any} s
  */
-export const playedOn = (before, after) => {
-	const [a, b] = [before?.game, after?.game];
-	if (!Array.isArray(a?.history) || !Array.isArray(b?.history)) return false;
-	/** @param {any} s */
-	const deal = (s) => [
-		s.mode,
-		puzzleOf(s),
-		s.seed,
-		s.game.start,
-		s.game.capacity,
-		s.game.par,
-		s.game.attempt
-	];
-	return (
-		same(deal(before), deal(after)) &&
-		a.history.length <= b.history.length &&
-		a.history.every((/** @type {unknown} */ move, /** @type {number} */ i) =>
-			same(move, b.history[i])
-		) &&
-		PLAYED_COUNTS.every((key) => {
-			const [was, now] = [a[key] ?? 0, b[key] ?? 0];
-			return isCount(was) && isCount(now) && now >= was;
-		})
-	);
+export const revisionOf = (s) => (Number.isSafeInteger(s?.revision) ? s.revision : 0);
+/**
+ * Whether saved game `a` replaces saved game `b`: the one with the higher revision does. Two
+ * copies that reach the same revision settle on the same save: one that ended its game, or else
+ * the one whose text sorts last.
+ * @param {any} a
+ * @param {any} b
+ */
+const newer = (a, b) => {
+	const [x, y] = [a, b].map((s) => [
+		revisionOf(s),
+		s?.game ? 0 : 1,
+		JSON.stringify(withoutClock(s))
+	]);
+	const i = x.findIndex((value, at) => value !== y[at]);
+	return i >= 0 && x[i] > y[i];
 };
 /** @param {any} s the seconds a saved game's clock shows, when a whole number */
 const clockOf = (s) => (Number.isInteger(s.game.seconds) ? s.game.seconds : 0);
 /**
- * @type {Rule} a saved game. One the other copy played on from this one's point, or only ran
- * the clock of, wins, keeping the longer of the two clocks. One that only ran its clock here
- * gives way to moves made there.
+ * Saved game `s` with the longer of its own clock and `other`'s when both are of one attempt at
+ * one puzzle. Another attempt's clock says nothing about this one.
+ * @param {any} s
+ * @param {any} other
  */
+const withLongerClock = (s, other) =>
+	s?.game &&
+	other?.game &&
+	s.attempt === other.attempt &&
+	same(puzzleOf(s), puzzleOf(other)) &&
+	clockOf(other) > clockOf(s)
+		? { ...s, game: { ...s.game, seconds: clockOf(other) } }
+		: s;
+/** @type {Rule} a saved game: the newer of the two whole, but for the clock */
 const savedGame = (base, mine, theirs) => {
-	if (playedOn(mine, theirs))
-		return clockOf(mine) > clockOf(theirs)
-			? { ...theirs, game: { ...theirs.game, seconds: clockOf(mine) } }
-			: theirs;
-	return sameGame(base, mine) && !sameGame(base, theirs) ? theirs : kept(base, mine, theirs);
+	if (revisionOf(theirs))
+		return newer(mine, theirs) ? withLongerClock(mine, theirs) : withLongerClock(theirs, mine);
+	// Saved without a revision: by an open copy still running a version from before them, which
+	// drops the attempt as well, or before that version was replaced.
+	const point = (/** @type {any} */ s) => withoutClock(s && { ...puzzleOf(s), game: s.game });
+	if (same(point(base), point(theirs)))
+		return withLongerClock(mine, { ...theirs, attempt: base?.attempt });
+	// It counts as the one change made since `base`, so it replaces a board just dealt here.
+	return revisionOf(mine) > revisionOf(base) + 1 ? mine : theirs;
 };
 /** @type {Rule} the higher of two records */
 const highest = (base, mine, theirs) =>
@@ -319,8 +313,9 @@ function each(base, mine, theirs, rule) {
 /**
  * The profile another open copy saved (`theirs`) with this copy's unsaved changes (`mine`) put
  * back on top, where `base` is the save both started from. Totals such as coins take both
- * copies' changes, records keep the better value, and anything else changed here stays as it
- * is here. With nothing changed here the result is `theirs`, key for key.
+ * copies' changes, records keep the better value, the saved game is the newer of the two, and
+ * anything else changed here stays as it is here. With nothing changed here the result is
+ * `theirs`, key for key, unless its saved game is older than the one here.
  * Changes are not matched up beyond that: a reward both copies earned, or coins both spent,
  * in the half second before either saved counts twice.
  * @param {Profile} base
