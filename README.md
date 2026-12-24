@@ -45,7 +45,7 @@ The policy is a `<meta>` tag in `index.html`, since GitHub Pages can't set heade
 
 ## Development
 
-Use Node.js 24 and pnpm 12.8.1 (pinned in `package.json`).
+Use Node.js 24 and pnpm 12.10.1 (pinned in `package.json`).
 
 ```sh
 pnpm install --frozen-lockfile
