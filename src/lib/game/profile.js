@@ -297,14 +297,15 @@ const withLongerClock = (s, other) =>
 	clockOf(other) > clockOf(s)
 		? { ...s, game: { ...s.game, seconds: clockOf(other) } }
 		: s;
+/** @param {any} s its puzzle and position, without the clock */
+const boardOf = (s) => withoutClock(s && { ...puzzleOf(s), game: s.game });
 /** @type {Rule} a saved game: the newer of the two whole, but for the clock */
 const savedGame = (base, mine, theirs) => {
 	if (revisionOf(theirs))
 		return newer(mine, theirs) ? withLongerClock(mine, theirs) : withLongerClock(theirs, mine);
 	// Saved without a revision: by an open copy still running a version from before them, which
 	// drops the attempt as well, or before that version was replaced.
-	const point = (/** @type {any} */ s) => withoutClock(s && { ...puzzleOf(s), game: s.game });
-	if (same(point(base), point(theirs)))
+	if (same(boardOf(base), boardOf(theirs)))
 		return withLongerClock(mine, { ...theirs, attempt: base?.attempt });
 	// It counts as the one change made since `base`, so it replaces a board just dealt here.
 	return revisionOf(mine) > revisionOf(base) + 1 ? mine : theirs;
@@ -326,10 +327,12 @@ function finishedBetween(s, before, after) {
 }
 
 /**
- * The profile another open copy saved, with the saved games it knows nothing of taken from
- * `base`, the save this copy last read or wrote. A version from before each mode had its own slot
- * drops the slots it does not know, and it keeps one game or, for a finished one, nothing that
- * says which. So an empty slot says its game is over only when that puzzle's record changed too.
+ * The profile stored by a copy still running a version with one saved game for every mode, with
+ * the games it dropped taken from `base`, the save this copy last read or wrote. That version
+ * keeps nothing that says which game it finished, so an empty slot says its game is over only
+ * when that puzzle's record changed too. It deals a puzzle afresh when it knew of no game, so a
+ * board with no moves replaces no moves. A game it only ran the clock of keeps its revision, so
+ * the next move made there counts as one.
  * @param {Profile} base
  * @param {Profile} theirs
  * @returns {Profile}
@@ -347,7 +350,15 @@ export function withKnownSaves(base, theirs) {
 	}
 	for (const slot of SAVE_SLOTS) {
 		const known = /** @type {any} */ (base[slot]);
-		if (!out[slot] && !(known?.game && finishedBetween(known, base, theirs))) out[slot] = known;
+		const read = /** @type {any} */ (out[slot]);
+		const dealt =
+			read?.game?.moves === 0 &&
+			known?.game?.moves > 0 &&
+			!(read.attempt && read.attempt === known.attempt);
+		const over = !read && known?.game && finishedBetween(known, base, theirs);
+		if (dealt || (!read && !over)) out[slot] = known;
+		else if (read && !revisionOf(read) && known && same(boardOf(known), boardOf(read)))
+			out[slot] = { ...known, game: read.game };
 	}
 	return out;
 }

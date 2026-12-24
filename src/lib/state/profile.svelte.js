@@ -18,11 +18,15 @@ import { notify } from './toasts.svelte.js';
 /** @typedef {import('../game/profile.js').SaveSlot} SaveSlot */
 
 /**
- * The save this copy last read from or wrote to storage. What the profile holds beyond it is this
- * copy's unsaved changes.
+ * The save this copy last read from or wrote to storage.
  * @type {string | null}
  */
 let stored = null;
+/**
+ * That save as a profile, with the saved games an older version dropped from it still in place.
+ * What the profile holds beyond it is this copy's unsaved changes.
+ */
+let base = defaultProfile();
 /**
  * Set when another open copy reset progress. This copy then saves nothing more and reloads to
  * start from the reset profile, as the copy that reset did, so a board or a result it still
@@ -54,7 +58,7 @@ function load() {
 		/* Storage is blocked: play continues without saving. */
 	}
 	const loaded = parse(raw);
-	if (loaded) return loaded;
+	if (loaded) return (base = loaded);
 	// Keep an unreadable save so it can be recovered by hand, then start fresh.
 	try {
 		if (raw) localStorage.setItem(`${STORAGE_KEY}.unreadable`, raw);
@@ -110,8 +114,8 @@ function sync(wanted) {
 		location.reload();
 		return;
 	}
-	const base = parse(stored) ?? defaultProfile();
-	const theirs = withKnownSaves(base, read);
+	// A copy running a version with one saved game for every mode drops the slots it does not know.
+	const theirs = current.includes('"savedDaily":') ? read : withKnownSaves(base, read);
 	const held = $state.snapshot(profile);
 	/** @type {import('../game/profile.js').Profile} */
 	const mine = { ...held };
@@ -123,6 +127,7 @@ function sync(wanted) {
 	const merged = mergeProfiles(base, mine, theirs);
 	Object.assign(profile, merged);
 	stored = current;
+	base = theirs;
 	for (const slot of SAVE_SLOTS) {
 		revisions[slot] = Math.max(revisions[slot], revisionOf(theirs[slot]));
 		if (JSON.stringify(merged[slot]) !== JSON.stringify(held[slot]))
@@ -158,6 +163,7 @@ function write() {
 	if (json === stored) return;
 	localStorage.setItem(STORAGE_KEY, json);
 	stored = json;
+	base = $state.snapshot(profile);
 }
 
 /**

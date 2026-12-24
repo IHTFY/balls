@@ -644,6 +644,78 @@ test('an old version that plays the Daily over a level does not take the level f
 	}
 });
 
+test('a Daily finished here and played again in an old version is taken up here', async () => {
+	const a = await openCopy();
+	a.startDaily();
+	await settle();
+	win(a);
+	a.persist();
+	const old = await openCopy();
+	/** @param {'level' | 'daily'} mode */
+	const saveOld = (mode) =>
+		oldVersionSaves({
+			mode,
+			level: 6,
+			date: old.session.date,
+			seed: old.session.seed,
+			game: JSON.parse(JSON.stringify(old.game.snapshot()))
+		});
+	old.startLevel(6);
+	await settle();
+	saveOld('level');
+	a.refresh();
+	old.startDaily();
+	await settle();
+	move(old);
+	saveOld('daily');
+	a.refresh();
+	a.startDaily();
+	assert.equal(a.session.loading, false);
+	assert.equal(board(a), board(old));
+});
+
+test('an old version that only deals a puzzle does not cost the moves made in it here', async () => {
+	for (const mode of modes) {
+		localStorage.removeItem(STORAGE_KEY);
+		const { a } = await twoCopies(mode);
+		move(a);
+		a.persist();
+		const shown = board(a);
+		// It knows one game, so it deals this puzzle afresh once it has played another.
+		const { game, ...rest } = storedGame(mode);
+		const fresh = { ...game, tubes: game.start, history: [], moves: 0, seconds: 0 };
+		// The version that numbers saves gives a deal its own attempt and a high revision.
+		for (const numbers of [{}, { attempt: 'dealt', revision: Date.now() + 1000 }]) {
+			oldVersionSaves({ ...rest, game: fresh }, {}, numbers);
+			a.refresh();
+			assert.equal(board(a), shown);
+			a.persist();
+			assert.equal(storedBoard(mode), shown);
+		}
+	}
+});
+
+test('a move made in an old version counts after that version saved only its clock', async () => {
+	for (const mode of modes) {
+		localStorage.removeItem(STORAGE_KEY);
+		const { a, b: old } = await twoCopies(mode);
+		move(a);
+		a.persist();
+		old.refresh();
+		const puzzle = storedGame(mode);
+		const saveOld = () =>
+			oldVersionSaves({ ...puzzle, game: JSON.parse(JSON.stringify(old.game.snapshot())) });
+		old.game.seconds += 5;
+		saveOld();
+		a.refresh();
+		assert.equal(a.game.seconds, old.game.seconds);
+		move(old);
+		saveOld();
+		a.refresh();
+		assert.equal(board(a), board(old), mode);
+	}
+});
+
 test('an old version that wins the level does not take the Daily from a copy left open', async () => {
 	const { a, b: old } = await twoCopies('level');
 	a.startDaily();
@@ -673,8 +745,9 @@ const specs = {
  * one slot for every mode and drops the fields it does not know.
  * @param {any} saved
  * @param {object} [records] what else it changed
+ * @param {object} [numbers] the attempt and revision, from a version that has those but one slot
  */
-function oldVersionSaves(saved, records) {
+function oldVersionSaves(saved, records, numbers) {
 	const profile = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
 	delete profile.savedDaily;
 	delete profile.savedZen;
@@ -682,6 +755,7 @@ function oldVersionSaves(saved, records) {
 	profile.saved = saved && { ...saved };
 	delete profile.saved?.revision;
 	delete profile.saved?.attempt;
+	if (saved) Object.assign(profile.saved, numbers);
 	localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
 }
 

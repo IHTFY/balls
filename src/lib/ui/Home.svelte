@@ -36,12 +36,12 @@
 	// Kept current so a screen left open past midnight offers the new daily and gift.
 	let today = $state(dateKey());
 	const dailyDone = $derived(!!profile.daily.done[today]);
-	const dailyStarted = $derived(hasSave((s) => s.mode === 'daily' && s.date === today));
 	const streakAlive = $derived(
 		!!profile.daily.last && (profile.daily.last === today || isNextDay(profile.daily.last, today))
 	);
 	const earned = $derived(earnedCount(profile));
 	const gift = $derived(giftReady(today));
+	const dailyStarted = $derived(hasSave((s) => s.mode === 'daily' && s.date === today));
 
 	// One ad under the links, once a game has ended in this tab: not while the gift
 	// button floats over the bottom or a dialog covers the screen, and not again
