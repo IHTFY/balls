@@ -635,7 +635,7 @@ test('replaying a resumed Zen game with a damaged seed plays the same puzzle', a
 	save();
 	const colors = () => JSON.stringify(game.start.map((tube) => tube.map((ball) => ball.color)));
 	const original = colors();
-	Object.assign(/** @type {object} */ (profile.saved), { seed: 'x' });
+	Object.assign(/** @type {object} */ (profile.savedZen), { seed: 'x' });
 	startZen('easy');
 	assert.equal(session.loading, false, 'the save resumed');
 	assert.equal(colors(), original);

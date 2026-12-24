@@ -22,18 +22,12 @@
 	import { sound } from '../fx/audio.js';
 	import { go, nav } from '../state/nav.svelte.js';
 	import { profile } from '../state/profile.svelte.js';
-	import {
-		giftReady,
-		hasSave,
-		startBlitz,
-		startDaily,
-		session,
-		startLevel
-	} from '../state/session.svelte.js';
+	import { giftReady, hasSave, startBlitz, startDaily, session } from '../state/session.svelte.js';
 	import { adAsked, adForScreen } from '../ads.js';
 	import { isBuyer } from '../state/ads.svelte.js';
 	import AdAside from './AdAside.svelte';
 	import CoinChip from './CoinChip.svelte';
+	import { openLevel } from './open-level.js';
 	import UpdatePrompt from './UpdatePrompt.svelte';
 	import { MORE_GAMES_URL } from '../support.js';
 
@@ -42,6 +36,7 @@
 	// Kept current so a screen left open past midnight offers the new daily and gift.
 	let today = $state(dateKey());
 	const dailyDone = $derived(!!profile.daily.done[today]);
+	const dailyStarted = $derived(hasSave((s) => s.mode === 'daily' && s.date === today));
 	const streakAlive = $derived(
 		!!profile.daily.last && (profile.daily.last === today || isNextDay(profile.daily.last, today))
 	);
@@ -139,7 +134,7 @@
 
 	<UpdatePrompt />
 
-	<button class="play-button primary" onclick={() => play(() => startLevel(level))}>
+	<button class="play-button primary" onclick={() => openLevel(level)}>
 		<span class="play-main"
 			><Play class="play-icon" size={30} fill="currentColor" aria-hidden="true" /><span
 				class="play-word"
@@ -157,7 +152,8 @@
 			<span class="mode-icon"><CalendarDays size={34} /></span>
 			<b>Daily</b>
 			<small>
-				{#if dailyDone}✓ Done · next in {untilTomorrow}{:else}New puzzle today!{/if}
+				{#if dailyDone}✓ Done · next in {untilTomorrow}{:else if dailyStarted}Continue{:else}New
+					puzzle today!{/if}
 			</small>
 			{#if profile.daily.streak && streakAlive}<span class="pill"
 					><Flame size={12} /> {profile.daily.streak}</span

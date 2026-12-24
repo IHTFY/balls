@@ -7,9 +7,15 @@ import {
 	onlyClockRan,
 	revisionOf,
 	sanitizeProfile,
-	STORAGE_KEY
+	SAVE_SLOTS,
+	slotOf,
+	sortSaves,
+	STORAGE_KEY,
+	withKnownSaves
 } from '../game/profile.js';
 import { notify } from './toasts.svelte.js';
+
+/** @typedef {import('../game/profile.js').SaveSlot} SaveSlot */
 
 /**
  * The save this copy last read from or wrote to storage. What the profile holds beyond it is this
@@ -24,16 +30,16 @@ let stored = null;
  */
 let retired = false;
 /**
- * Called when another open copy's saved game replaces this copy's, told whether it is the same
- * game with only its clock run on.
- * @type {(clockOnly: boolean) => void}
+ * Called when another open copy's saved game replaces this copy's, told which slot it is in and
+ * whether it is the same game with only its clock run on.
+ * @type {(slot: SaveSlot, clockOnly: boolean) => void}
  */
 let onSavedGame = () => {};
 
 /** @param {string | null} text */
 function parse(text) {
 	try {
-		return sanitizeProfile(text ? JSON.parse(text) : null);
+		return sortSaves(sanitizeProfile(text ? JSON.parse(text) : null));
 	} catch {
 		return null;
 	}
@@ -60,21 +66,27 @@ function load() {
 
 export const profile = $state(load());
 
-/** The highest revision of a saved game this copy has read or written. */
-let revision = revisionOf(profile.saved);
+/** The highest revision of a saved game this copy has read or written, by slot. */
+const revisions = {
+	saved: revisionOf(profile.saved),
+	savedDaily: revisionOf(profile.savedDaily),
+	savedZen: revisionOf(profile.savedZen)
+};
 
 /**
- * Puts a game in the saved slot, or for a finished one only its attempt, as its newest revision.
+ * Puts a game in its mode's slot, or for a finished one only its mode and attempt, as the slot's
+ * newest revision.
  * A revision is the time of the change, so of two copies' saves the one played last wins, and it
  * is always above every revision this copy has seen, even after the device's clock is set back.
- * @param {{ attempt?: string, [key: string]: unknown }} saved `attempt` names this play of the
+ * @param {{ mode: string, attempt?: string, [key: string]: unknown }} saved `attempt` names this play of the
  *   puzzle, from the deal to the win
  * @param {number} [changed] when the player changed the game; 0 for a board just dealt, which
  *   replaces what this copy has seen but not moves another copy made meanwhile
  */
 export function saveGame(saved, changed = Date.now()) {
-	revision = Math.max(revision + 1, changed);
-	profile.saved = { ...saved, revision };
+	const slot = slotOf(saved.mode);
+	revisions[slot] = Math.max(revisions[slot] + 1, changed);
+	profile[slot] = { ...saved, revision: revisions[slot] };
 }
 
 /**
@@ -90,29 +102,38 @@ function sync(wanted) {
 	const current = localStorage.getItem(STORAGE_KEY);
 	// Nothing there (removed, or emptied by something else): the next save puts this copy's back.
 	if (!current || current === stored) return;
-	const theirs = parse(current);
+	const read = parse(current);
 	// An unreadable save from the other copy: keep this one's.
-	if (!theirs) return;
-	if (theirs.resets > profile.resets) {
+	if (!read) return;
+	if (read.resets > profile.resets) {
 		retired = true;
 		location.reload();
 		return;
 	}
 	const base = parse(stored) ?? defaultProfile();
-	const mine = $state.snapshot(profile);
-	const held = /** @type {any} */ (mine.saved);
-	const leaving = wanted && theirs.saved && wanted(theirs.saved) && held?.game && !wanted(held);
-	const merged = mergeProfiles(base, leaving ? { ...mine, saved: base.saved } : mine, theirs);
+	const theirs = withKnownSaves(base, read);
+	const held = $state.snapshot(profile);
+	/** @type {import('../game/profile.js').Profile} */
+	const mine = { ...held };
+	for (const slot of SAVE_SLOTS) {
+		const game = /** @type {any} */ (held[slot]);
+		if (wanted && theirs[slot] && wanted(theirs[slot]) && game?.game && !wanted(game))
+			mine[slot] = base[slot];
+	}
+	const merged = mergeProfiles(base, mine, theirs);
 	Object.assign(profile, merged);
 	stored = current;
-	revision = Math.max(revision, revisionOf(theirs.saved));
-	if (JSON.stringify(merged.saved) !== JSON.stringify(held))
-		onSavedGame(onlyClockRan(merged.saved, held));
+	for (const slot of SAVE_SLOTS) {
+		revisions[slot] = Math.max(revisions[slot], revisionOf(theirs[slot]));
+		if (JSON.stringify(merged[slot]) !== JSON.stringify(held[slot]))
+			onSavedGame(slot, onlyClockRan(merged[slot], held[slot]));
+	}
 }
 
 /**
  * Sets what to do when another open copy's saved game replaces this copy's.
- * @param {(clockOnly: boolean) => void} listener told whether only the game's clock changed
+ * @param {(slot: SaveSlot, clockOnly: boolean) => void} listener told the save's slot, and
+ *   whether only the game's clock changed
  */
 export function whenSavedGameReplaced(listener) {
 	onSavedGame = listener;

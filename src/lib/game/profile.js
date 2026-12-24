@@ -76,16 +76,39 @@ export const defaultProfile = () => ({
 	},
 	tutorialDone: false,
 	/**
-	 * @type {unknown} an unfinished game, checked again when resumed. Once it is finished, only
+	 * @type {unknown} the unfinished level, checked again when resumed. Once it is finished, only
 	 * the revision and the attempt that ended it stay (see saveGame), so that open copies can tell
 	 * that from a save made before it.
 	 */
 	saved: null,
+	/** @type {unknown} the unfinished Daily, kept the same way */
+	savedDaily: null,
+	/** @type {unknown} the unfinished Zen game, kept the same way */
+	savedZen: null,
 	/** How many times progress was reset, so other open copies can tell a reset from a save. */
 	resets: 0
 });
 
 /** @typedef {ReturnType<typeof defaultProfile>} Profile */
+
+/** @typedef {'saved' | 'savedDaily' | 'savedZen'} SaveSlot */
+/**
+ * Where the profile keeps each mode's unfinished game, so that starting one mode leaves the
+ * others. Levels stay in the field that held every mode's game before, which a cached older
+ * version still reads.
+ * @type {Map<unknown, SaveSlot>}
+ */
+const SLOT_OF = new Map([
+	['level', 'saved'],
+	['daily', 'savedDaily'],
+	['zen', 'savedZen']
+]);
+export const SAVE_SLOTS = [...SLOT_OF.values()];
+/**
+ * The mode is looked up rather than used as a key, since a damaged save's may not be a string.
+ * @param {unknown} mode
+ */
+export const slotOf = (mode) => SLOT_OF.get(mode) ?? 'saved';
 
 const isRecord = (/** @type {unknown} */ v) =>
 	typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -188,8 +211,21 @@ export function sanitizeProfile(raw) {
 		gift: { last: dateOrNull(r.gift?.last), streak: count(r.gift?.streak, 0) },
 		tutorialDone: r.tutorialDone === true,
 		saved: r.saved ?? null,
+		savedDaily: r.savedDaily ?? null,
+		savedZen: r.savedZen ?? null,
 		resets: count(r.resets, 0)
 	};
+}
+
+/**
+ * The profile with its saved game in its mode's slot. A version from before each mode had its own
+ * keeps every mode's game in `saved`, and drops the other slots.
+ * @param {Profile} p
+ * @returns {Profile}
+ */
+export function sortSaves(p) {
+	const slot = slotOf(/** @type {any} */ (p.saved)?.mode);
+	return slot === 'saved' ? p : { ...p, saved: null, [slot]: p.saved };
 }
 
 // How one value is settled when two open copies of the game both started from `base`. Every
@@ -273,6 +309,49 @@ const savedGame = (base, mine, theirs) => {
 	// It counts as the one change made since `base`, so it replaces a board just dealt here.
 	return revisionOf(mine) > revisionOf(base) + 1 ? mine : theirs;
 };
+/**
+ * Whether the puzzle of saved game `s` was finished between two saves of the profile, as far as
+ * its records tell.
+ * @param {any} s
+ * @param {Profile} before
+ * @param {Profile} after
+ */
+function finishedBetween(s, before, after) {
+	const [a, b] = [before, after].map((p) => {
+		if (s.mode === 'level') return [p.stars[s.level], p.best[s.level]];
+		if (s.mode === 'daily') return p.daily.done[s.date];
+		return p.stats.zenSolved;
+	});
+	return !same(a, b);
+}
+
+/**
+ * The profile another open copy saved, with the saved games it knows nothing of taken from
+ * `base`, the save this copy last read or wrote. A version from before each mode had its own slot
+ * drops the slots it does not know, and it keeps one game or, for a finished one, nothing that
+ * says which. So an empty slot says its game is over only when that puzzle's record changed too.
+ * @param {Profile} base
+ * @param {Profile} theirs
+ * @returns {Profile}
+ */
+export function withKnownSaves(base, theirs) {
+	const out = { ...theirs };
+	const left = /** @type {any} */ (theirs.saved);
+	// What such a version leaves of a game it finished names the attempt but not the mode.
+	if (left && !left.game && !left.mode) {
+		out.saved = null;
+		const slot = SAVE_SLOTS.find(
+			(slot) => left.attempt && /** @type {any} */ (base[slot])?.attempt === left.attempt
+		);
+		if (slot) out[slot] = left;
+	}
+	for (const slot of SAVE_SLOTS) {
+		const known = /** @type {any} */ (base[slot]);
+		if (!out[slot] && !(known?.game && finishedBetween(known, base, theirs))) out[slot] = known;
+	}
+	return out;
+}
+
 /** @type {Rule} the higher of two records */
 const highest = (base, mine, theirs) =>
 	same(base, mine) ? theirs : Math.max(mine ?? 0, theirs ?? 0);
@@ -313,9 +392,9 @@ function each(base, mine, theirs, rule) {
 /**
  * The profile another open copy saved (`theirs`) with this copy's unsaved changes (`mine`) put
  * back on top, where `base` is the save both started from. Totals such as coins take both
- * copies' changes, records keep the better value, the saved game is the newer of the two, and
- * anything else changed here stays as it is here. With nothing changed here the result is
- * `theirs`, key for key, unless its saved game is older than the one here.
+ * copies' changes, records keep the better value, each mode's saved game is the newer of the two,
+ * and anything else changed here stays as it is here. With nothing changed here the result is
+ * `theirs`, key for key, unless a saved game in it is older than the one here.
  * Changes are not matched up beyond that: a reward both copies earned, or coins both spent,
  * in the half second before either saved counts twice.
  * @param {Profile} base
@@ -349,6 +428,8 @@ export function mergeProfiles(base, mine, theirs) {
 		gift: pick('gift', kept),
 		tutorialDone: pick('tutorialDone', kept),
 		saved: pick('saved', savedGame),
+		savedDaily: pick('savedDaily', savedGame),
+		savedZen: pick('savedZen', savedGame),
 		// Never lowered, even by a copy running a version from before resets were counted.
 		resets: Math.max(mine.resets, theirs.resets)
 	};
