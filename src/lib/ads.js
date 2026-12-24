@@ -42,13 +42,16 @@ export function fitAdSize(space, across = Infinity) {
  * dialogs: the level map, shop, trophies, and stats scroll, so their ad would sit
  * below the fold; settings and help are dialogs. A visitor who bought ad-free
  * gets none, and neither does the results screen while the ad beside the puzzle
- * is on screen: one ad at a time.
+ * is on screen or a full-screen ad may follow: one ad at a time.
  * @param {string} screen
- * @param {{ buyer: boolean, played: boolean, covered?: boolean, beside?: boolean }} state `covered`: a dialog or the gift button is over the screen; `beside`: the play ad is beside the puzzle
+ * @param {{ buyer: boolean, played: boolean, covered?: boolean, beside?: boolean, breakNext?: boolean }} state `covered`: a dialog or the gift button is over the screen; `beside`: the play ad is beside the puzzle; `breakNext`: a full-screen ad may come after this screen
  */
-export function adForScreen(screen, { buyer, played, covered = false, beside = false }) {
+export function adForScreen(
+	screen,
+	{ buyer, played, covered = false, beside = false, breakNext = false }
+) {
 	if (buyer) return null;
-	if (screen === 'results' && !beside) return { slot: RESULT_AD_SLOT };
+	if (screen === 'results' && !beside && !breakNext) return { slot: RESULT_AD_SLOT };
 	if (screen === 'home' && played && !covered) return { slot: RESULT_AD_SLOT };
 	return null;
 }
@@ -155,12 +158,99 @@ export function showAd(box, key) {
 	return load().then(
 		() => {
 			if (!box.isConnected || box.getClientRects?.().length === 0) return false;
+			// A blocker can answer with an empty script.
+			if (!(/** @type {any} */ (window).ihtfyAds?.show)) return false;
 			asked.add(key);
+			// First, since AdSense must load with what a full-screen ad needs.
+			prepareBreaks();
 			/** @type {any} */ (window).ihtfyAds.show(box, key);
 			return true;
 		},
 		() => false
 	);
+}
+
+// Full-screen ads between two levels or Zen puzzles. The loader keeps them at least three
+// minutes apart, the first three minutes after this tab's first ad, and shows none to a buyer.
+let soundOn = true;
+let preparing = false;
+
+function prepareBreaks() {
+	preparing = true;
+	/** @type {any} */ (window).ihtfyAds?.prepareBreaks?.({ sound: soundOn });
+}
+
+/** Tells the ads whether the game's sound is on, so a muted game gets no loud ad. */
+export function setAdSound(/** @type {boolean} */ on) {
+	soundOn = on;
+	if (preparing) prepareBreaks();
+}
+
+/** Whether a full-screen ad may come before the next level or puzzle. */
+export const breakDue = () => /** @type {any} */ (window).ihtfyAds?.breakReady?.() ?? false;
+
+// An ad blocker can hide the ad once it has started, leaving the game in view and waiting.
+// A press of a game button this long after the start shows that.
+const AD_COVERS_MS = 2000;
+let onBreak = false;
+
+/** Whether a full-screen ad is under way: asked for and not yet over. */
+export const onAdBreak = () => onBreak;
+
+/**
+ * Shows a full-screen ad, if one is ready, and then calls `go`; with none it calls it at once.
+ * `pause` runs as the ad starts and `resume` as it ends. If the player has left by then
+ * (`here` is false), the ad is refused, or `go` is skipped. `allowed` is asked as the ad
+ * starts: false refuses it, and the game goes on. Until the ad covers the game, the
+ * game takes no clicks. If it turns out not to cover it, the next button pressed ends the wait
+ * and does its own work instead of `go`.
+ * @param {{ here: () => boolean, allowed?: () => boolean, pause: () => void,
+ *   resume: () => void, go: () => void }} game
+ */
+export function breakThen({ here, allowed = () => true, pause, resume, go }) {
+	if (onBreak) return;
+	if (!breakDue()) return go();
+	onBreak = true;
+	let over = false;
+	/** @type {number | undefined} */
+	let started;
+	const end = (moveOn = true) => {
+		if (over) return;
+		over = true;
+		onBreak = false;
+		removeEventListener('click', onClick, { capture: true });
+		if (started !== undefined) resume();
+		if (moveOn && here()) go();
+	};
+	const onClick = (/** @type {Event} */ event) => {
+		const target = /** @type {Element | null} */ (event.target);
+		if (!target?.closest?.('#app')) return;
+		// The player already left the results screen: release the break at once.
+		if (!here()) {
+			end(false);
+			return;
+		}
+		if (started === undefined || performance.now() - started < AD_COVERS_MS) {
+			event.stopPropagation();
+			event.preventDefault();
+		} else if (target.closest('button')) end(false);
+	};
+	addEventListener('click', onClick, { capture: true });
+	/** @type {any} */ (window).ihtfyAds
+		.adBreak({
+			type: 'next',
+			name: 'next-level',
+			beforeAd() {
+				if (over || !here() || !allowed()) return false;
+				started = performance.now();
+				pause();
+			},
+			afterAd: () => end()
+		})
+		.then(
+			() => end(),
+			() => end()
+		);
 }
 
 // The player's first tap or key press. The ad beside the puzzle waits for it,

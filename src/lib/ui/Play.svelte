@@ -16,7 +16,9 @@
 	import { clock } from '../game/format.js';
 	import { canMove, MAX_ADDED_TUBES } from '../game/rules.js';
 	import { starsFor } from '../game/scoring.js';
-	import { DROP_GAP, completeGap, sound } from '../fx/audio.js';
+	import { breakThen } from '../ads.js';
+	import { DROP_GAP, completeGap, silenceForAd, sound } from '../fx/audio.js';
+	import { clearParticles } from '../fx/particles.js';
 	import { buzz, pulses } from '../fx/haptics.js';
 	import { go, nav } from '../state/nav.svelte.js';
 	import { profile } from '../state/profile.svelte.js';
@@ -47,7 +49,12 @@
 	/** @type {{ reduced: boolean }} */
 	let { reduced } = $props();
 
-	onDestroy(cancelHint);
+	onDestroy(() => {
+		cancelHint();
+		// Confetti in flight goes with the puzzle, so none falls over the next screen or its ad. A
+		// board reloading in place keeps it: Blitz drops in the next one while the last win's falls.
+		clearParticles();
+	});
 
 	const skin = $derived(skinById(profile.skin));
 	const liveStars = $derived(starsFor(game.moves, game.par));
@@ -248,7 +255,7 @@
 
 	/** @param {[number, number][]} moves single-ball moves that win from here */
 	function playFinish(moves) {
-		if (left || session.loading || finishing || game.won) return;
+		if (left || session.loading || session.result || finishing || game.won) return;
 		const board = game.start;
 		finishing = true;
 		run = 0;
@@ -257,6 +264,7 @@
 			if (
 				left ||
 				session.loading ||
+				session.result ||
 				board !== game.start ||
 				!moves.length ||
 				!canMove(game.colorTubes, ...moves[0], game.capacity)
@@ -352,7 +360,7 @@
 				targets={profile.settings.targets && !finishing}
 				{reduced}
 				{pointer}
-				onTap={(i) => !session.loading && !finishing && game.tap(i)}
+				onTap={(i) => !session.loading && !session.result && !finishing && game.tap(i)}
 			/>
 		{/if}
 		{#if coaching && !session.loading && !game.won}
@@ -399,15 +407,25 @@
 	<nav class="toolbar pane slant edge">
 		<button
 			class="tool lit"
+			aria-label="Undo"
 			onclick={undo}
-			disabled={session.loading || !game.history.length || game.won || finishing}
+			disabled={session.loading ||
+				!!session.result ||
+				!game.history.length ||
+				game.won ||
+				finishing}
 		>
 			<span class="bubble"><Undo2 size={22} /></span><span>Undo</span>
 		</button>
 		<button
 			class="tool lit"
+			aria-label="Restart"
 			onclick={() => game.restart()}
-			disabled={session.loading || !game.history.length || game.won || finishing}
+			disabled={session.loading ||
+				!!session.result ||
+				!game.history.length ||
+				game.won ||
+				finishing}
 		>
 			<span class="bubble"><RotateCcw size={22} /></span><span>Restart</span>
 		</button>
@@ -439,7 +457,7 @@
 				>
 			</button>
 		{/if}
-		<button class="tool" onclick={() => (nav.dialog = 'settings')}>
+		<button class="tool" aria-label="Settings" onclick={() => (nav.dialog = 'settings')}>
 			<span class="bubble"><Settings size={22} /></span><span>Settings</span>
 		</button>
 	</nav>
@@ -448,9 +466,22 @@
 {#if showResult && session.result}
 	<Results
 		result={session.result}
-		onnext={() => {
+		onnext={(breakNext, stillDue) => {
 			sound.tap();
-			next();
+			if (!breakNext) return next();
+			const { result } = session;
+			breakThen({
+				// The phone's back button works under an ad, so the player may have left.
+				here: () => session.result === result && nav.screen === 'play',
+				allowed: stillDue,
+				pause: () => {
+					silenceForAd(true);
+					// So no key press reaches the button under the ad.
+					/** @type {HTMLElement | null} */ (document.activeElement)?.blur();
+				},
+				resume: () => silenceForAd(false),
+				go: next
+			});
 		}}
 		onreplay={() => {
 			sound.tap();

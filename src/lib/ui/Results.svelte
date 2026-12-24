@@ -3,9 +3,10 @@
 	import { backOut, elasticOut } from 'svelte/easing';
 	import Flame from '@lucide/svelte/icons/flame';
 	import Share2 from '@lucide/svelte/icons/share-2';
-	import { adAsked, adForScreen } from '../ads.js';
+	import { adAsked, adForScreen, breakDue } from '../ads.js';
 	import { isBuyer, playPlacement } from '../state/ads.svelte.js';
 	import { sound } from '../fx/audio.js';
+	import { clearParticles } from '../fx/particles.js';
 	import { clock } from '../game/format.js';
 	import { notify } from '../state/toasts.svelte.js';
 	import Coin from './Coin.svelte';
@@ -15,7 +16,8 @@
 
 	/**
 	 * @type {{ result: import('../state/session.svelte.js').Result,
-	 *   onnext: () => void, onreplay: () => void, onhome: () => void }}
+	 *   onnext: (breakNext: boolean, stillDue: () => boolean) => void,
+	 *   onreplay: () => void, onhome: () => void }}
 	 */
 	let { result, onnext, onreplay, onhome } = $props();
 
@@ -27,8 +29,25 @@
 	// decides between the two while the screen is open. A box that was asked for does not come
 	// back after it left, since the loader fills each game over's box only once.
 	const adKey = $derived(`${result.mode}/${result.ended}`);
+	// Where a full-screen ad may follow Next, this screen gets no ad of its own, and where it has
+	// one, or the play ad is beside it, none follows. A daily challenge has no Next, and Blitz
+	// starts again at once.
+	// svelte-ignore state_referenced_locally
+	const breakNext =
+		(result.mode === 'level' || result.mode === 'zen') && !playPlacement() && breakDue();
+	// Whether the play ad has been beside this screen since it opened: a window widened and
+	// narrowed again has still shown it, so no full-screen ad follows, asked for or not.
+	let besideSeen = false;
+	$effect(() => {
+		if (playPlacement() && !isBuyer()) besideSeen = true;
+	});
 	const wanted = $derived(
-		adForScreen('results', { buyer: isBuyer(), played: true, beside: !!playPlacement() })
+		adForScreen('results', {
+			buyer: isBuyer(),
+			played: true,
+			beside: !!playPlacement(),
+			breakNext
+		})
 	);
 	// Whether the box is up now: it stays while it is wanted, even once it was asked for, and
 	// comes back after it left only if it never got an ad.
@@ -41,8 +60,9 @@
 	let actions = $state();
 	/** @type {HTMLElement | undefined} */
 	let screen = $state();
-	// Confetti from the win stops here, so none falls over the ad.
+	// Confetti from the win stops here, so none falls over this ad or the next screen's.
 	$effect(() => {
+		clearParticles();
 		const previous = /** @type {HTMLElement | null} */ (document.activeElement);
 		document.documentElement.dataset.results = '';
 		screen?.querySelector('button')?.focus({ preventScroll: true });
@@ -169,7 +189,9 @@
 				<button class="secondary" onclick={onreplay}>Replay</button>
 			{/if}
 			{#if result.mode !== 'daily'}
-				<button class="primary" onclick={onnext}>{blitz ? 'Play again' : 'Next ›'}</button>
+				<button class="primary" onclick={() => onnext(breakNext && !besideSeen, () => !besideSeen)}
+					>{blitz ? 'Play again' : 'Next ›'}</button
+				>
 			{/if}
 		</div>
 

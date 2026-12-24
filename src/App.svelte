@@ -1,6 +1,7 @@
 <script>
 	import { fade } from 'svelte/transition';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { onAdBreak, setAdSound } from './lib/ads.js';
 	import { themeById } from './lib/game/cosmetics.js';
 	import {
 		setMusic,
@@ -58,6 +59,7 @@
 	});
 
 	$effect(() => setSound(profile.settings.sound));
+	$effect(() => setAdSound(profile.settings.sound || profile.settings.music));
 	$effect(() => setHaptics(profile.settings.haptics));
 	$effect(() => setReducedMotion(reduced));
 	$effect(watchActivity);
@@ -107,9 +109,29 @@
 	/** @type {ReturnType<typeof setTimeout> | undefined} */
 	let dropTimer;
 	let entryIndex = currentEntryIndex();
+	// A full-screen ad adds #google_vignette to the address while it shows (see onpopstate). A
+	// reload or a restored tab can bring that back with no ad up.
+	const AD_HASH = '#google_vignette';
+	dropStaleAdMark();
+
+	/**
+	 * With no ad up, drops the full-screen ad's mark from the address, so Forward can't bring it
+	 * back either, and steps back to the app's entry under it; if that is the extra Back entry, the
+	 * guard effect drops it as after any reload. Returns whether it stepped back.
+	 */
+	function dropStaleAdMark() {
+		if (location.hash !== AD_HASH || onAdBreak()) return false;
+		const below = entryIndex ? navApi()?.entries?.()[entryIndex - 1] : undefined;
+		const step = below?.sameDocument && below.url?.split('#')[0] === location.href.split('#')[0];
+		history.replaceState(history.state, '', location.pathname + location.search);
+		if (!step) return false;
+		dropping = true;
+		history.back();
+		return true;
+	}
 
 	function navApi() {
-		return /** @type {{ canGoBack?: boolean; currentEntry?: { index?: number } } | undefined} */ (
+		return /** @type {{ canGoBack?: boolean; currentEntry?: { index?: number }; entries?: () => { url: string | null; sameDocument: boolean }[] } | undefined} */ (
 			/** @type {{ navigation?: unknown }} */ (window).navigation
 		);
 	}
@@ -173,11 +195,31 @@
 			dropping = false;
 			return;
 		}
+		// An ad's entry left behind once its ad is over, reached again with Back or Forward. Drop the
+		// mark, so a guard pushed from here doesn't carry it, and undo a Forward onto it.
+		if (location.hash === AD_HASH && !onAdBreak()) {
+			history.replaceState(history.state, '', location.pathname + location.search);
+			if (forward) {
+				dropping = true;
+				history.back();
+				return;
+			}
+		}
 		if (atHome) {
 			if (history.state?.guard) {
 				if (forward) history.forward();
 				else if (entryIndex !== null) dropGuard();
 			}
+			return;
+		}
+		// A full-screen ad adds #google_vignette to the address as it shows and steps Back off
+		// it as it closes, landing on the guard entry again. Neither step is the player's.
+		if (history.state?.guard || location.hash === AD_HASH) return;
+		// Forward onto an entry above the extra one, such as a closed ad's entry once its mark is
+		// gone, is no step back in the game: undo it.
+		if (forward) {
+			dropping = true;
+			history.back();
 			return;
 		}
 		back();
@@ -190,6 +232,8 @@
 		entryIndex = currentEntryIndex();
 		clearDropTimer();
 		dropping = false;
+		// Left with an ad's mark still up, say through a link in the ad.
+		if (dropStaleAdMark()) return;
 		if (atHome && history.state?.guard) dropGuard();
 	}
 

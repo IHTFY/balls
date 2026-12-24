@@ -111,19 +111,31 @@
 		</div>
 	</header>
 
-	<h1 class="logo">
-		<span class="word">Balls</span>
-		<svg class="streak" viewBox="0 0 300 30" aria-hidden="true">
-			<defs>
-				<linearGradient id="streak-fill" x1="0" x2="1">
-					<stop offset="0" style="stop-color: var(--accent); stop-opacity: 0" />
-					<stop offset="0.35" style="stop-color: var(--accent)" />
-					<stop offset="1" style="stop-color: color-mix(in oklab, var(--accent), #fff 30%)" />
-				</linearGradient>
-			</defs>
-			<path d="M8 26 L226 13 L214 22 L296 4 L246 12 L256 6 Z" fill="url(#streak-fill)" />
-		</svg>
-	</h1>
+	<div class="brand">
+		<h1 class="logo">
+			<span class="word">Balls</span>
+			<svg class="streak" viewBox="0 0 300 30" aria-hidden="true">
+				<defs>
+					<linearGradient id="streak-fill" x1="0" x2="1">
+						<stop offset="0" style="stop-color: var(--accent); stop-opacity: 0" />
+						<stop offset="0.35" style="stop-color: var(--accent)" />
+						<stop offset="1" style="stop-color: color-mix(in oklab, var(--accent), #fff 30%)" />
+					</linearGradient>
+				</defs>
+				<path d="M8 26 L226 13 L214 22 L296 4 L246 12 L256 6 Z" fill="url(#streak-fill)" />
+			</svg>
+		</h1>
+		{#if gift}
+			<button
+				class="gift orb"
+				aria-label="Open your daily gift"
+				in:fly={{ y: 40, duration: 600, delay: 400, easing: backOut }}
+				onclick={() => (nav.dialog = 'gift')}
+			>
+				<Gift size={26} />
+			</button>
+		{/if}
+	</div>
 
 	<UpdatePrompt />
 
@@ -183,17 +195,6 @@
 	</nav>
 
 	{#if ad}<AdAside above={links} slot={ad.slot} {adKey} />{/if}
-
-	{#if gift}
-		<button
-			class="gift orb"
-			aria-label="Open your daily gift"
-			in:fly={{ y: 80, duration: 600, delay: 400, easing: backOut }}
-			onclick={() => (nav.dialog = 'gift')}
-		>
-			<Gift size={30} />
-		</button>
-	{/if}
 </section>
 
 <style>
@@ -207,8 +208,7 @@
 		width: min(520px, 100%);
 		min-height: 100%;
 		margin: 0 auto;
-		/* Room at the bottom so the floating gift button never covers the links. */
-		padding: calc(10px + env(safe-area-inset-top)) 18px calc(96px + env(safe-area-inset-bottom));
+		padding: calc(10px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom));
 	}
 	.top {
 		display: flex;
@@ -266,6 +266,9 @@
 		height: 6px;
 	}
 	.logo {
+		/* The title size. On narrow phones it shrinks so the word, about 3.1 times this wide and
+		   centered, ends before the daily gift. */
+		--word: min(76px, calc((100cqw - 112px) / 3.1));
 		position: relative;
 		display: grid;
 		justify-items: center;
@@ -285,7 +288,7 @@
 	}
 	.word {
 		font-family: var(--display);
-		font-size: 76px;
+		font-size: var(--word);
 		font-weight: 900;
 		line-height: 0.95;
 		letter-spacing: -0.01em;
@@ -298,8 +301,8 @@
 		filter: drop-shadow(0 4px 14px rgb(0 0 0 / 0.45));
 	}
 	.streak {
-		width: 230px;
-		height: 23px;
+		width: calc(var(--word) * 3);
+		height: auto;
 		margin-top: -4px;
 		filter: drop-shadow(0 0 8px color-mix(in srgb, var(--accent), transparent 45%));
 	}
@@ -450,29 +453,36 @@
 		padding-inline: 0;
 		white-space: nowrap;
 	}
-	/* The gift is a big ball waiting to be tapped. */
+	/* The gift is a ball waiting to be tapped, beside the logo where nothing else is, so it
+	   never covers the links. */
+	.brand {
+		display: grid;
+		container-type: inline-size;
+		width: 100%;
+	}
+	.brand > * {
+		grid-area: 1 / 1;
+	}
 	.gift {
-		--s: 64px;
-		position: fixed;
-		right: 18px;
-		bottom: calc(18px + env(safe-area-inset-bottom));
+		--s: 48px;
+		/* Above the positioned logo, which shares the cell, also while the wiggle is off. */
+		position: relative;
+		z-index: 1;
+		justify-self: end;
+		align-self: start;
+		margin-top: calc(clamp(4px, 2.5vh, 32px) + 6px);
 		box-shadow:
 			inset 0 0 0 1px rgb(255 255 255 / 0.14),
-			0 10px 30px color-mix(in srgb, var(--accent-2), transparent 40%);
+			0 4px 14px color-mix(in srgb, var(--accent-2), transparent 40%);
 		animation: wiggle 2.5s ease-in-out infinite;
-		z-index: 5;
 	}
 	/* Short phones: smaller logo and tiles so the links stay on screen. */
 	@media (max-height: 700px) {
 		.home {
 			gap: 10px;
 		}
-		.word {
-			font-size: 60px;
-		}
-		.streak {
-			width: 180px;
-			height: 18px;
+		.logo {
+			--word: min(60px, calc((100cqw - 112px) / 3.1));
 		}
 		.mode {
 			min-height: 92px;
