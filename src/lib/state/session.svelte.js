@@ -13,6 +13,7 @@ import {
 import { dateKey, isNextDay } from '../game/profile.js';
 import { MAX_ADDED_TUBES } from '../game/rules.js';
 import { dailyCoins, levelCoins, MAX_SCORE, rankFor, scoreFor, starsFor } from '../game/scoring.js';
+import { countDaily } from '../game/streak.js';
 import { generate, search } from '../puzzles.js';
 import { Game } from './game.svelte.js';
 import {
@@ -390,9 +391,7 @@ export function finish(version = game.version) {
 		previousStars = before?.stars ?? 0;
 		if (!before) {
 			const d = profile.daily;
-			d.streak = d.last && isNextDay(d.last, today) ? d.streak + 1 : 1;
-			d.best = Math.max(d.best, d.streak);
-			d.last = today;
+			countDaily(d, today);
 			coins = dailyCoins(d.streak);
 			stats.dailySolved++;
 		}

@@ -12,6 +12,7 @@ import {
 import { chapterOf, mapChapters, MAX_LEVEL } from '../src/lib/game/levels.js';
 import { MAX_SCORE } from '../src/lib/game/scoring.js';
 import { resumeBoard } from '../src/lib/game/snapshot.js';
+import { streakAlive } from '../src/lib/game/streak.js';
 
 test('missing or malformed saves fall back to defaults', () => {
 	for (const raw of [null, undefined, 42, 'text', [], {}]) {
@@ -419,6 +420,14 @@ test('dates use the local calendar', () => {
 	assert.ok(isNextDay('2026-12-31', '2027-01-01'));
 	assert.ok(isNextDay('2026-03-08', '2026-03-09'));
 	assert.ok(!isNextDay('2026-03-08', '2026-03-10'));
+});
+
+test('a streak shows through the day after it, and on any earlier date', () => {
+	assert.ok(streakAlive('2026-12-31', '2026-12-31'));
+	assert.ok(streakAlive('2026-12-31', '2027-01-01'));
+	assert.ok(streakAlive('2027-01-01', '2026-12-31'));
+	assert.ok(!streakAlive('2026-12-31', '2027-01-02'));
+	assert.ok(!streakAlive(null, '2026-12-31'));
 });
 
 test('saved games are only resumed when they are legal positions', () => {
