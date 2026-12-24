@@ -490,11 +490,14 @@ function endBlitz() {
 }
 
 /**
- * Shows the next move of a solution from the current position.
+ * Shows the next move of a solution from the current position, once every ball has been seen.
  * @returns {Promise<'ok' | 'empty' | 'deadEnd' | 'busy' | 'unknown'>}
  */
 export async function requestHint() {
 	if (session.hintBusy || game.won || session.loading) return 'busy';
+	// The solver sees hidden balls, so its move could rest on what the player cannot know. No
+	// search of only the visible ones can win while a tube holds a hidden ball.
+	if (game.hasHidden) return 'unknown';
 	if (profile.hints <= 0 && profile.coins < HINT_PRICE) return 'empty';
 	const withStock = profile.hints > 0;
 	session.hintBusy = true;

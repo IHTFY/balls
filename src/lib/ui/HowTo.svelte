@@ -112,7 +112,10 @@
 		</section>
 		<section>
 			<div class="art">{@render tube([4, 2, 1, 0], { hidden: true })}</div>
-			<p><b>Mystery levels</b> hide each ball until it reaches the top.</p>
+			<p>
+				<b>Mystery levels</b> hide each ball until it reaches the top. Hints work there once you have
+				seen every ball.
+			</p>
 		</section>
 		<section>
 			<div class="art">

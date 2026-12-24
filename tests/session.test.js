@@ -170,6 +170,24 @@ test('a hint with no stock is paid for in coins when it is shown', async () => {
 	assert.equal(profile.stats.hintsUsed, 1);
 });
 
+test('a Mystery board gives no hint, for free, until every ball has been seen', async () => {
+	resetProfile();
+	startLevel(18);
+	await settle();
+	assert.equal(session.mystery, true);
+	const { hints, coins } = profile;
+	assert.equal(await requestHint(), 'unknown');
+	assert.equal(game.hint, null);
+	assert.equal(game.deadEnd, false);
+	assert.equal(game.hintsUsed, 0);
+	assert.deepEqual([profile.hints, profile.coins], [hints, coins]);
+	// A ball stays uncovered after an undo, so the whole board can be seen with every move left.
+	game.tubes = game.tubes.map((tube) => tube.map((ball) => ({ ...ball, hidden: false })));
+	assert.equal(await requestHint(), 'ok');
+	assert.notEqual(game.hint, null);
+	assert.equal(profile.hints, hints - 1);
+});
+
 test('a hint is refused up front when there is neither stock nor coins', async () => {
 	resetProfile();
 	startLevel(1);
