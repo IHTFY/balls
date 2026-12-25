@@ -13,7 +13,7 @@ import {
 import { dateKey, isNextDay } from '../game/profile.js';
 import { MAX_ADDED_TUBES } from '../game/rules.js';
 import { dailyCoins, levelCoins, MAX_SCORE, rankFor, scoreFor, starsFor } from '../game/scoring.js';
-import { countDaily } from '../game/streak.js';
+import { countDaily, streakOn } from '../game/streak.js';
 import { generate, search } from '../puzzles.js';
 import { Game } from './game.svelte.js';
 import {
@@ -397,7 +397,7 @@ export function finish(version = game.version) {
 		}
 		newBest = !before || r.moves < before.moves;
 		if (newBest) profile.daily.done[today] = { moves: r.moves, stars, seconds: r.seconds };
-		streak = profile.daily.streak;
+		streak = streakOn(profile.daily, today);
 	} else {
 		coins = 5 + r.colors;
 		stats.zenSolved++;

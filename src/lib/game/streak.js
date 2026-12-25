@@ -18,33 +18,24 @@ function unbrokenSince(last, done, today) {
 }
 
 /**
- * Whether `done` holds at least `needed` consecutive completed days ending on `end`.
- * @param {Daily['done']} done
- * @param {string} end
- * @param {number} needed
- */
-function hasRunEndingAt(done, end, needed) {
-	let day = end;
-	for (let count = 0; count < needed; count++) {
-		if (!done[day]) return false;
-		day = dayBefore(day);
-	}
-	return true;
-}
-
-/**
- * Whether the daily streak still stands on `today`: no day since the last one counted went by
- * without its daily, or the saved streak is backed by consecutive completed dailies through today
- * or yesterday (when an earlier-date finish moved `last` behind an unplayed gap). The local date
- * can also be before `last`, after flying west across the date line or after a wrong clock is
- * corrected.
- * @param {Pick<Daily, 'last' | 'done'> & { streak?: number }} daily
+ * The daily streak as it stands on `today`. It is whole until a day since the last daily finished
+ * goes by without its own. Dailies finished on earlier dates can leave such a day behind a streak
+ * that still runs up to now, so what counts then is the days in a row finished up to today, or up
+ * to yesterday while today's daily is open. The local date can also be before `last`, after flying
+ * east across the date line or after a wrong clock is corrected.
+ * @param {Pick<Daily, 'last' | 'done' | 'streak'>} daily
  * @param {string} today
  */
-export function streakAlive({ last, done, streak = 0 }, today) {
-	if (!last) return false;
-	if (unbrokenSince(last, done, today)) return true;
-	return streak > 1 && hasRunEndingAt(done, done[today] ? today : dayBefore(today), streak);
+export function streakOn({ last, done, streak }, today) {
+	if (!last) return 0;
+	if (unbrokenSince(last, done, today)) return streak;
+	let day = done[today] ? today : dayBefore(today);
+	let days = 0;
+	while (days < streak && done[day]) {
+		days++;
+		day = dayBefore(day);
+	}
+	return days;
 }
 
 /**
@@ -54,7 +45,7 @@ export function streakAlive({ last, done, streak = 0 }, today) {
  * @param {string} today
  */
 export function countDaily(daily, today) {
-	if (!streakAlive(daily, today)) daily.streak = 0;
+	daily.streak = streakOn(daily, today);
 	if (!daily.last || daily.last < today) daily.streak++;
 	daily.last = today;
 	daily.best = Math.max(daily.best, daily.streak);

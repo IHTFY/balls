@@ -12,7 +12,7 @@ import {
 import { chapterOf, mapChapters, MAX_LEVEL } from '../src/lib/game/levels.js';
 import { MAX_SCORE } from '../src/lib/game/scoring.js';
 import { resumeBoard } from '../src/lib/game/snapshot.js';
-import { streakAlive } from '../src/lib/game/streak.js';
+import { streakOn } from '../src/lib/game/streak.js';
 
 test('missing or malformed saves fall back to defaults', () => {
 	for (const raw of [null, undefined, 42, 'text', [], {}]) {
@@ -425,7 +425,7 @@ test('dates use the local calendar', () => {
 test('a streak shows until a day goes by without its daily, and on any earlier date', () => {
 	const done = { '2027-01-02': { moves: 9, stars: 3, seconds: 20 } };
 	const alive = (/** @type {string | null} */ last, /** @type {string} */ today) =>
-		streakAlive({ last, done }, today);
+		streakOn({ last, done, streak: 5 }, today) === 5;
 	assert.ok(alive('2026-12-31', '2026-12-31'));
 	assert.ok(alive('2026-12-31', '2027-01-01'));
 	assert.ok(alive('2027-01-01', '2026-12-31'));
@@ -445,12 +445,13 @@ test('a streak shows until a day goes by without its daily, and on any earlier d
 			'2026-10-22': entry
 		}
 	};
-	assert.ok(streakAlive(gapped, '2026-10-22'), 'completed 3-day run stands on its last day');
-	assert.ok(streakAlive(gapped, '2026-10-23'), 'completed 3-day run stands the next day');
-	assert.ok(!streakAlive(gapped, '2026-10-24'), 'October 23 was missed');
-	assert.ok(
-		!streakAlive({ ...gapped, streak: 4 }, '2026-10-23'),
-		'an isolated run shorter than the streak does not bridge a missed gap'
+	assert.equal(streakOn(gapped, '2026-10-22'), 3, 'completed 3-day run stands on its last day');
+	assert.equal(streakOn(gapped, '2026-10-23'), 3, 'completed 3-day run stands the next day');
+	assert.equal(streakOn(gapped, '2026-10-24'), 0, 'October 23 was missed');
+	assert.equal(
+		streakOn({ ...gapped, streak: 4 }, '2026-10-23'),
+		3,
+		'of a longer streak, the days in a row up to yesterday are left'
 	);
 });
 
