@@ -9,11 +9,8 @@ import { dayAfter, dayBefore } from './profile.js';
  * @param {string} today
  */
 function unbrokenSince(last, done, today) {
-	let day = last;
-	while (day < today) {
-		day = dayAfter(day);
-		if (day < today && !done[day]) return false;
-	}
+	if (last >= today) return true;
+	for (let day = dayAfter(last); day !== today; day = dayAfter(day)) if (!done[day]) return false;
 	return true;
 }
 
@@ -46,7 +43,7 @@ export function streakOn({ last, done, streak }, today) {
  */
 export function countDaily(daily, today) {
 	daily.streak = streakOn(daily, today);
-	if (!daily.last || daily.last < today) daily.streak++;
+	if (!daily.streak || !daily.last || daily.last < today) daily.streak++;
 	daily.last = today;
 	daily.best = Math.max(daily.best, daily.streak);
 }

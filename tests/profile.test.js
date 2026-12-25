@@ -12,7 +12,7 @@ import {
 import { chapterOf, mapChapters, MAX_LEVEL } from '../src/lib/game/levels.js';
 import { MAX_SCORE } from '../src/lib/game/scoring.js';
 import { resumeBoard } from '../src/lib/game/snapshot.js';
-import { streakOn } from '../src/lib/game/streak.js';
+import { countDaily, streakOn } from '../src/lib/game/streak.js';
 
 test('missing or malformed saves fall back to defaults', () => {
 	for (const raw of [null, undefined, 42, 'text', [], {}]) {
@@ -453,6 +453,18 @@ test('a streak shows until a day goes by without its daily, and on any earlier d
 		3,
 		'of a longer streak, the days in a row up to yesterday are left'
 	);
+});
+
+test('a damaged daily record starts the streak at 1', () => {
+	const last = '2026-10-22';
+	const finished = (/** @type {object} */ daily, /** @type {string} */ today) => {
+		const repaired = sanitizeProfile({ daily }).daily;
+		countDaily(repaired, today);
+		return repaired.streak;
+	};
+	assert.equal(finished({ last }, last), 1, 'no streak saved, on the last date');
+	assert.equal(finished({ last }, '2026-10-21'), 1, 'no streak saved, on an earlier date');
+	assert.equal(finished({ last: '2026-00-00', streak: 5 }, last), 1, 'not a calendar date');
 });
 
 test('saved games are only resumed when they are legal positions', () => {
