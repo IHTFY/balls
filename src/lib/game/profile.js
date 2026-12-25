@@ -369,14 +369,27 @@ export function dateKey(date = new Date()) {
 }
 
 /**
+ * The calendar day `delta` days from `date`.
+ * @param {string} date
+ * @param {number} delta
+ */
+function shiftDay(date, delta) {
+	const shifted = new Date(`${date}T12:00:00`);
+	shifted.setDate(shifted.getDate() + delta);
+	return dateKey(shifted);
+}
+
+/**
  * The calendar day after `date`.
  * @param {string} date
  */
-export function dayAfter(date) {
-	const next = new Date(`${date}T12:00:00`);
-	next.setDate(next.getDate() + 1);
-	return dateKey(next);
-}
+export const dayAfter = (date) => shiftDay(date, 1);
+
+/**
+ * The calendar day before `date`.
+ * @param {string} date
+ */
+export const dayBefore = (date) => shiftDay(date, -1);
 
 /**
  * Whether `later` is the calendar day after `earlier`.

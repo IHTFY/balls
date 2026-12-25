@@ -433,6 +433,25 @@ test('a streak shows until a day goes by without its daily, and on any earlier d
 	assert.ok(alive('2027-01-01', '2027-01-03'), 'January 2 is done');
 	assert.ok(!alive('2027-01-01', '2027-01-04'), 'January 3 was missed');
 	assert.ok(!alive(null, '2026-12-31'));
+
+	const entry = { moves: 9, stars: 3, seconds: 20 };
+	const gapped = {
+		last: '2026-10-18',
+		streak: 3,
+		done: {
+			'2026-10-18': entry,
+			'2026-10-20': entry,
+			'2026-10-21': entry,
+			'2026-10-22': entry
+		}
+	};
+	assert.ok(streakAlive(gapped, '2026-10-22'), 'completed 3-day run stands on its last day');
+	assert.ok(streakAlive(gapped, '2026-10-23'), 'completed 3-day run stands the next day');
+	assert.ok(!streakAlive(gapped, '2026-10-24'), 'October 23 was missed');
+	assert.ok(
+		!streakAlive({ ...gapped, streak: 4 }, '2026-10-23'),
+		'an isolated run shorter than the streak does not bridge a missed gap'
+	);
 });
 
 test('saved games are only resumed when they are legal positions', () => {

@@ -23,6 +23,7 @@ import { levelSeed, levelSpec } from '../src/lib/game/levels.js';
 import { MAX_SCORE } from '../src/lib/game/scoring.js';
 import { usefulMoves } from '../src/lib/game/rules.js';
 import { solve } from '../src/lib/game/solver.js';
+import { streakAlive } from '../src/lib/game/streak.js';
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -113,6 +114,30 @@ test('a daily on an earlier date keeps the streak, and the days after build on i
 		[1, 2, 3, 3, 4, 1]
 	);
 	assert.equal(profile.daily.best, 4);
+});
+
+test('an earlier daily before an unplayed gap keeps the existing streak alive when the date returns', async (t) => {
+	const played = await playDailies(t, ['2026-10-20', '2026-10-21', '2026-10-22', '2026-10-18']);
+	assert.deepEqual(
+		played.map((p) => p.streak),
+		[1, 2, 3, 3]
+	);
+	assert.ok(streakAlive(profile.daily, '2026-10-22'), 'streak stays visible on completed Oct 22');
+	assert.ok(streakAlive(profile.daily, '2026-10-23'), 'streak stays alive on Oct 23');
+
+	t.mock.timers.setTime(new Date('2026-10-23T12:00:00').getTime());
+	startDaily();
+	await settle();
+	finish(solveCurrentBoard());
+	assert.equal(profile.daily.streak, 4);
+	assert.equal(profile.daily.best, 4);
+
+	assert.ok(!streakAlive(profile.daily, '2026-10-25'), 'streak ends after missing Oct 24');
+	t.mock.timers.setTime(new Date('2026-10-25T12:00:00').getTime());
+	startDaily();
+	await settle();
+	finish(solveCurrentBoard());
+	assert.equal(profile.daily.streak, 1);
 });
 
 test('a streak goes on growing once a clock that ran a year ahead is corrected', async (t) => {
