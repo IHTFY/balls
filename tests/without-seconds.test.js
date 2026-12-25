@@ -5,6 +5,7 @@ import { withoutSeconds } from '../src/lib/game/without-seconds.js';
 
 /**
  * Wraps an object tree in proxies that record every property read and throw if `seconds` is read.
+ * Like Svelte's state proxies, they count looking up a property's descriptor as reading it.
  * @template {object} T
  * @param {T} target
  * @param {string[]} reads
@@ -17,6 +18,10 @@ function forbidSecondsRead(target, reads) {
 			if (typeof prop === 'string') reads.push(prop);
 			const value = Reflect.get(obj, prop, receiver);
 			return value !== null && typeof value === 'object' ? forbidSecondsRead(value, reads) : value;
+		},
+		getOwnPropertyDescriptor(obj, prop) {
+			if (prop === 'seconds') throw new Error('seconds property was read');
+			return Reflect.getOwnPropertyDescriptor(obj, prop);
 		}
 	});
 }
