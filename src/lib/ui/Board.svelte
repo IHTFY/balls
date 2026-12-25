@@ -496,6 +496,17 @@
 	.hint-from .glass,
 	.hint-to .glass {
 		border-color: var(--accent-2);
+		box-shadow: 0 0 4px var(--accent-2);
+	}
+	.tube.hint-from::after,
+	.tube.hint-to::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		pointer-events: none;
+		box-shadow: 0 0 22px var(--accent-2);
+		will-change: opacity;
 		animation: hint-glow 0.9s ease-in-out infinite alternate;
 	}
 	.key {
@@ -573,10 +584,10 @@
 	}
 	@keyframes hint-glow {
 		from {
-			box-shadow: 0 0 4px var(--accent-2);
+			opacity: 0;
 		}
 		to {
-			box-shadow: 0 0 22px var(--accent-2);
+			opacity: 1;
 		}
 	}
 	@keyframes bob {
@@ -603,16 +614,32 @@
 			transform: translate(-50%, -260%) scale(1);
 		}
 	}
+	:global(.app.idle) .tube.hint-from::after,
+	:global(.app.idle) .tube.hint-to::after,
+	:global(.app.idle) .ball-slot.up > :global(:first-child),
+	:global(.app.idle) .arrow {
+		animation-play-state: paused;
+	}
 	@media (prefers-reduced-motion: reduce) {
 		.tube,
 		.popped,
 		.ball-slot.up > :global(:first-child) {
 			animation: none;
 		}
+		.tube.hint-from::after,
+		.tube.hint-to::after {
+			animation: none;
+			opacity: 0.7;
+		}
 	}
 	:global(.reduced) .tube,
 	:global(.reduced) .ball-slot.up > :global(:first-child),
 	:global(.reduced) .arrow {
 		animation: none;
+	}
+	:global(.reduced) .tube.hint-from::after,
+	:global(.reduced) .tube.hint-to::after {
+		animation: none;
+		opacity: 0.7;
 	}
 </style>

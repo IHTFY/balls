@@ -1,6 +1,6 @@
 // Sounds and music are recordings of sampled instruments, rendered by scripts/sounds.
 // The effects share one sprite file; sfx-sprite.json says where each one starts.
-import SPRITE from './sfx-sprite.json';
+import SPRITE from './sfx-sprite.json' with { type: 'json' };
 import { KEYS, ballNote, color, completeNote } from './pitch.js';
 
 /** Each file in Ogg Opus, with AAC for browsers that can't decode Opus. */
@@ -105,7 +105,7 @@ function load(name) {
 					// Try the next format; with none left the sound stays silent.
 				}
 			}
-			buffers.delete(name);
+			if (buffers.get(name) === pending) buffers.delete(name);
 			return null;
 		})();
 		buffers.set(name, pending);
@@ -212,35 +212,75 @@ export function unlockAudio() {
 
 /** @type {{ scene: Scene, source: AudioBufferSourceNode, gain: GainNode } | null} */
 let current = null;
+/** Cleanup callbacks for music sources currently fading out. @type {Set<(stop?: boolean) => void>} */
+const fading = new Set();
 /** Bumped on every change, so a slow download can't start an outdated loop. */
 let generation = 0;
 
+/** @param {Scene | null} [keep] */
+function evictMusic(keep = null) {
+	for (const key of buffers.keys()) {
+		if (key !== 'sfx' && key !== keep) buffers.delete(key);
+	}
+}
+
 function stopCurrent() {
 	if (!current || !ctx) return;
-	const { source, gain } = current;
+	const { scene: oldScene, source, gain } = current;
+	current = null;
+	buffers.delete(oldScene);
+	let cleaned = false;
+	/** @param {boolean} [stop] */
+	const release = (stop = false) => {
+		if (cleaned) return;
+		cleaned = true;
+		fading.delete(release);
+		source.onended = null;
+		if (stop) {
+			try {
+				source.stop();
+			} catch {
+				// The source may already have ended before silencing ran.
+			}
+		}
+		source.disconnect();
+		gain.disconnect();
+		source.buffer = null;
+	};
+	if (ctx.state !== 'running') {
+		release(true);
+		return;
+	}
+	fading.add(release);
+	source.onended = () => release();
 	gain.gain.setTargetAtTime(0, ctx.currentTime, FADE_OUT / 4);
 	source.stop(ctx.currentTime + FADE_OUT);
-	current = null;
 }
 
 async function startScene() {
 	const want = ++generation;
-	if (current?.scene === scene) return;
-	const buffer = await load(scene);
-	if (want !== generation || !musicOn || !buffer || current?.scene === scene) return;
+	const target = scene;
+	if (current?.scene === target) return;
+	const pending = load(target);
+	const buffer = await pending;
+	if (want !== generation || !musicOn || !buffer || current?.scene === target) {
+		if (buffers.get(target) === pending && (!musicOn || scene !== target)) buffers.delete(target);
+		return;
+	}
 	const c = audio();
 	stopCurrent();
 	const source = c.createBufferSource();
 	source.buffer = buffer;
 	source.loop = true;
-	source.loopEnd = LOOP_SECONDS[scene];
+	source.loopEnd = LOOP_SECONDS[target];
 	source.playbackRate.value = hurry ? HURRY_RATE : 1;
 	const gain = c.createGain();
 	gain.gain.setValueAtTime(0, c.currentTime);
 	gain.gain.linearRampToValueAtTime(1, c.currentTime + FADE_IN);
 	source.connect(gain).connect(musicBus);
 	source.start();
-	current = { scene, source, gain };
+	current = { scene: target, source, gain };
+	evictMusic(target);
 }
 
 /** @param {boolean} on */
@@ -250,6 +290,7 @@ export function setMusic(on) {
 	else {
 		generation++;
 		stopCurrent();
+		evictMusic();
 	}
 }
 
@@ -289,6 +330,8 @@ export function silenceForAd(/** @type {boolean} */ showing) {
 function applySilence() {
 	if (!ctx) return;
 	// A failed suspend or resume leaves audio as it was, which is harmless.
-	if (appHidden || adShowing) ctx.suspend().catch(() => {});
-	else if (sfxOn || musicOn) ctx.resume().catch(() => {});
+	if (appHidden || adShowing) {
+		for (const release of [...fading]) release(true);
+		ctx.suspend().catch(() => {});
+	} else if (sfxOn || musicOn) ctx.resume().catch(() => {});
 }
