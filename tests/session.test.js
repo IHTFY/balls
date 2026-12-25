@@ -23,6 +23,7 @@ import { levelSeed, levelSpec } from '../src/lib/game/levels.js';
 import { MAX_SCORE } from '../src/lib/game/scoring.js';
 import { usefulMoves } from '../src/lib/game/rules.js';
 import { solve } from '../src/lib/game/solver.js';
+import { streakOn } from '../src/lib/game/streak.js';
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -82,6 +83,115 @@ test('a board solved during loading cannot earn the next daily reward', async ()
 	assert.deepEqual(Object.keys(profile.daily.done), []);
 	assert.equal(profile.score, 0);
 	await settle();
+});
+
+/**
+ * Plays the daily on each date in turn, as the device's clock shows it.
+ * @param {import('node:test').TestContext} t
+ * @param {string[]} dates
+ */
+async function playDailies(t, dates) {
+	resetProfile();
+	t.mock.timers.enable({ apis: ['Date'] });
+	const played = [];
+	for (const date of dates) {
+		t.mock.timers.setTime(new Date(`${date}T12:00:00`).getTime());
+		startDaily();
+		await settle();
+		const coins = profile.coins;
+		finish(solveCurrentBoard());
+		played.push({ streak: profile.daily.streak, coins: profile.coins - coins });
+	}
+	return played;
+}
+
+test('a daily on an earlier date keeps the streak, and the days after build on it', async (t) => {
+	const days = ['2026-10-20', '2026-10-21', '2026-10-22'];
+	// The date line crossed eastward, to a date whose daily was never played.
+	const played = await playDailies(t, [...days, '2026-10-19', '2026-10-23', '2026-10-25']);
+	assert.deepEqual(
+		played.map((p) => p.streak),
+		[1, 2, 3, 3, 4, 1]
+	);
+	assert.equal(profile.daily.best, 4);
+});
+
+test('an earlier daily before an unplayed gap keeps the existing streak alive when the date returns', async (t) => {
+	const played = await playDailies(t, ['2026-10-20', '2026-10-21', '2026-10-22', '2026-10-18']);
+	assert.deepEqual(
+		played.map((p) => p.streak),
+		[1, 2, 3, 3]
+	);
+	assert.equal(
+		streakOn(profile.daily, '2026-10-22'),
+		3,
+		'streak stays visible on completed Oct 22'
+	);
+	assert.equal(streakOn(profile.daily, '2026-10-23'), 3, 'streak stays alive on Oct 23');
+
+	t.mock.timers.setTime(new Date('2026-10-23T12:00:00').getTime());
+	startDaily();
+	await settle();
+	finish(solveCurrentBoard());
+	assert.equal(profile.daily.streak, 4);
+	assert.equal(profile.daily.best, 4);
+
+	assert.equal(streakOn(profile.daily, '2026-10-25'), 0, 'streak ends after missing Oct 24');
+	t.mock.timers.setTime(new Date('2026-10-25T12:00:00').getTime());
+	startDaily();
+	await settle();
+	finish(solveCurrentBoard());
+	assert.equal(profile.daily.streak, 1);
+});
+
+test('several earlier dailies, or a streak of 1, keep the finished days up to today', async (t) => {
+	// Two dailies on earlier dates, with October 19 unplayed: October 20 to 23 are 4 in a row.
+	const days = ['2026-10-20', '2026-10-21', '2026-10-22', '2026-10-17', '2026-10-18'];
+	const several = await playDailies(t, [...days, '2026-10-23', '2026-10-25']);
+	assert.deepEqual(
+		several.map((p) => p.streak),
+		[1, 2, 3, 3, 4, 4, 1]
+	);
+	t.mock.timers.reset();
+	const one = await playDailies(t, ['2026-10-22', '2026-10-18', '2026-10-23', '2026-10-25']);
+	assert.deepEqual(
+		one.map((p) => p.streak),
+		[1, 1, 2, 1]
+	);
+});
+
+test('a streak goes on growing once a clock that ran a year ahead is corrected', async (t) => {
+	const days = ['2026-10-20', '2027-10-20', '2026-10-21', '2026-10-22', '2026-10-24'];
+	const played = await playDailies(t, days);
+	assert.deepEqual(
+		played.map((p) => p.streak),
+		// The year ahead breaks the streak as missed days do, and so does the 23rd.
+		[1, 1, 1, 2, 1]
+	);
+});
+
+test('a day already done when it comes, while a clock ran ahead, is not a missed day', async (t) => {
+	const days = ['2026-10-20', '2026-10-23', '2026-10-21', '2026-10-22', '2026-10-24'];
+	const played = await playDailies(t, days);
+	assert.deepEqual(
+		played.map((p) => p.streak),
+		[1, 1, 1, 2, 3]
+	);
+});
+
+test('a date whose daily was already finished adds nothing to the streak again', async (t) => {
+	const days = ['2026-10-20', '2026-10-21'];
+	const played = await playDailies(t, [...days, ...days, '2026-10-22']);
+	assert.deepEqual(
+		played.map((p) => p.streak),
+		[1, 2, 2, 2, 3]
+	);
+	assert.deepEqual(
+		played.slice(2, 4).map((p) => p.coins),
+		[0, 0]
+	);
+	assert.equal(profile.daily.last, '2026-10-22');
+	assert.equal(profile.stats.dailySolved, 3);
 });
 
 test('only the current winning position earns rewards, once per board', async () => {

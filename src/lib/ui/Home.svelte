@@ -17,8 +17,9 @@
 	import Zap from '@lucide/svelte/icons/zap';
 	import { ACHIEVEMENTS, earnedCount } from '../game/achievements.js';
 	import { chapterName, chapterOf, isBoss } from '../game/levels.js';
-	import { dateKey, isNextDay, totalStars } from '../game/profile.js';
+	import { dateKey, totalStars } from '../game/profile.js';
 	import { rankFor } from '../game/scoring.js';
+	import { streakOn } from '../game/streak.js';
 	import { sound } from '../fx/audio.js';
 	import { go, nav } from '../state/nav.svelte.js';
 	import { profile } from '../state/profile.svelte.js';
@@ -42,9 +43,7 @@
 	// Kept current so a screen left open past midnight offers the new daily and gift.
 	let today = $state(dateKey());
 	const dailyDone = $derived(!!profile.daily.done[today]);
-	const streakAlive = $derived(
-		!!profile.daily.last && (profile.daily.last === today || isNextDay(profile.daily.last, today))
-	);
+	const streak = $derived(streakOn(profile.daily, today));
 	const earned = $derived(earnedCount(profile));
 	const gift = $derived(giftReady(today));
 
@@ -159,9 +158,7 @@
 			<small>
 				{#if dailyDone}✓ Done · next in {untilTomorrow}{:else}New puzzle today!{/if}
 			</small>
-			{#if profile.daily.streak && streakAlive}<span class="pill"
-					><Flame size={12} /> {profile.daily.streak}</span
-				>{/if}
+			{#if streak}<span class="pill"><Flame size={12} /> {streak}</span>{/if}
 		</button>
 		<button class="mode zen slant edge" onclick={() => (nav.dialog = 'zen')}>
 			<span class="mode-icon"><Flower2 size={34} /></span>
