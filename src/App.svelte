@@ -3,6 +3,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { onAdBreak, setAdSound } from './lib/ads.js';
 	import { themeById } from './lib/game/cosmetics.js';
+	import { withoutSeconds } from './lib/game/without-seconds.js';
 	import {
 		setMusic,
 		setMusicHurry,
@@ -49,9 +50,7 @@
 	});
 
 	// Clock-only changes flush on hide or close; player actions save shortly afterward.
-	const progress = $derived(
-		JSON.stringify(profile, (key, value) => (key === 'seconds' ? 0 : value))
-	);
+	const progress = $derived(JSON.stringify(withoutSeconds(profile)));
 	$effect(() => {
 		progress;
 		const timer = setTimeout(persist, 500);
