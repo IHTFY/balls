@@ -122,7 +122,11 @@ test('an earlier daily before an unplayed gap keeps the existing streak alive wh
 		played.map((p) => p.streak),
 		[1, 2, 3, 3]
 	);
-	assert.equal(streakOn(profile.daily, '2026-10-22'), 3, 'streak stays visible on completed Oct 22');
+	assert.equal(
+		streakOn(profile.daily, '2026-10-22'),
+		3,
+		'streak stays visible on completed Oct 22'
+	);
 	assert.equal(streakOn(profile.daily, '2026-10-23'), 3, 'streak stays alive on Oct 23');
 
 	t.mock.timers.setTime(new Date('2026-10-23T12:00:00').getTime());
