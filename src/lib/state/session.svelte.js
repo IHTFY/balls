@@ -15,7 +15,15 @@ import { MAX_ADDED_TUBES } from '../game/rules.js';
 import { dailyCoins, levelCoins, MAX_SCORE, rankFor, scoreFor, starsFor } from '../game/scoring.js';
 import { generate, search } from '../puzzles.js';
 import { Game } from './game.svelte.js';
-import { checkAchievements, earn, profile, spend } from './profile.svelte.js';
+import {
+	checkAchievements,
+	earn,
+	profile,
+	refresh,
+	saveGame,
+	spend,
+	whenSavedGameReplaced
+} from './profile.svelte.js';
 
 /** @typedef {'level' | 'daily' | 'zen' | 'blitz'} Mode */
 /** @typedef {import('../game/generator.js').PuzzleSpec & { boss?: boolean }} Spec */
@@ -71,6 +79,17 @@ let token = 0;
 let boardToken = -1;
 let finishedToken = -1;
 let hintEpoch = 0;
+/**
+ * Set when another open copy's save replaced this copy's game and this copy could not take it
+ * up. Its clock then stops saving, so a board nobody plays here does not overwrite that save.
+ */
+let yielded = false;
+/**
+ * Names this play of the puzzle, from the deal to the win. None for one resumed from a save made
+ * before attempts were named.
+ * @type {string | undefined}
+ */
+let attempt;
 /** @type {Promise<import('../puzzles.js').Puzzle> | null} */
 let upcoming = null;
 
@@ -80,9 +99,12 @@ const randomSeed = () => Math.floor(Math.random() * 2 ** 32);
  * @param {Mode} mode
  * @param {Spec} spec
  * @param {number} seed
- * @param {Promise<import('../puzzles.js').Puzzle>} [ready] a puzzle already being generated
+ * @param {object} [options]
+ * @param {Promise<import('../puzzles.js').Puzzle>} [options.ready] a puzzle already being generated
+ * @param {(saved: any) => boolean} [options.matches] which saved game to take up instead, when
+ *   another open copy saves one of this puzzle while it is being generated
  */
-async function begin(mode, spec, seed, ready) {
+async function begin(mode, spec, seed, { ready, matches } = {}) {
 	const mine = ++token;
 	cancelHint();
 	session.mode = mode;
@@ -94,10 +116,24 @@ async function begin(mode, spec, seed, ready) {
 	session.loading = true;
 	const puzzle = await (ready ?? generate(spec, seed));
 	if (mine !== token) return;
-	game.load(puzzle.tubes, puzzle.capacity, puzzle.par, puzzle.mystery);
-	boardToken = mine;
+	if (matches) {
+		// Another open copy may have saved this puzzle meanwhile, its event not yet arrived.
+		refresh(matches);
+		if (resume(matches, spec, seed)) return;
+	}
+	deal(puzzle.tubes, puzzle.capacity, puzzle.par, puzzle.mystery);
+}
+
+/**
+ * Puts a board on the table from its deal, as a new attempt at the puzzle.
+ * @param {Parameters<Game['load']>} board
+ */
+function deal(...board) {
+	game.load(...board);
+	attempt = randomSeed().toString(36);
+	boardToken = token;
 	session.loading = false;
-	save();
+	save(0);
 }
 
 /**
@@ -111,12 +147,11 @@ async function begin(mode, spec, seed, ready) {
 function resume(matches, spec, seed) {
 	const saved = /** @type {any} */ (profile.saved);
 	if (!saved || !matches(saved)) return false;
+	if (!game.restore($state.snapshot(saved.game), spec)) return false;
 	token++;
 	cancelHint();
-	if (!game.restore($state.snapshot(saved.game), spec)) {
-		profile.saved = null;
-		return false;
-	}
+	yielded = false;
+	attempt = typeof saved.attempt === 'string' ? saved.attempt : undefined;
 	Object.assign(session, {
 		seed: Number.isInteger(saved.seed) && saved.seed >= 0 ? saved.seed : seed,
 		colors: new Set(game.start.flat().map((ball) => ball.color)).size,
@@ -129,35 +164,81 @@ function resume(matches, spec, seed) {
 	return true;
 }
 
+/**
+ * The puzzle a level, daily, or Zen session names: which saved game is its own, its spec, and
+ * its seed. Blitz games are never saved, so callers handle Blitz themselves.
+ */
+function puzzle() {
+	const { mode, level, date, preset } = session;
+	if (mode === 'level')
+		return {
+			matches: (/** @type {any} */ s) => s.mode === 'level' && s.level === level,
+			spec: levelSpec(level),
+			seed: levelSeed(level)
+		};
+	if (mode === 'daily')
+		return {
+			matches: (/** @type {any} */ s) => s.mode === 'daily' && s.date === date,
+			spec: dailySpec(date),
+			seed: dailySeed(date)
+		};
+	return {
+		matches: (/** @type {any} */ s) => s.mode === 'zen' && s.preset === preset,
+		spec: ZEN_PRESETS[preset].spec,
+		seed: randomSeed()
+	};
+}
+
+/** Takes up the saved game of the puzzle the session names, or deals the puzzle. */
+function resumeOrDeal() {
+	const { matches, spec, seed } = puzzle();
+	// The board still shown is on its way out, so a newer save must not go to it.
+	session.loading = true;
+	refresh(matches);
+	if (!resume(matches, spec, seed)) begin(session.mode, spec, seed, { matches });
+}
+
 /** @param {number} level */
 export function startLevel(level) {
 	session.level = level;
 	session.mode = 'level';
-	const spec = levelSpec(level);
-	const seed = levelSeed(level);
-	if (resume((s) => s.mode === 'level' && s.level === level, spec, seed)) return;
-	begin('level', spec, seed);
+	resumeOrDeal();
 }
 
 export function startDaily() {
-	const today = dateKey();
-	session.date = today;
+	session.date = dateKey();
 	session.mode = 'daily';
-	const spec = dailySpec(today);
-	const seed = dailySeed(today);
-	if (resume((s) => s.mode === 'daily' && s.date === today, spec, seed)) return;
-	begin('daily', spec, seed);
+	resumeOrDeal();
 }
 
 /** @param {keyof typeof ZEN_PRESETS} preset */
 export function startZen(preset, fresh = false) {
 	session.preset = preset;
 	session.mode = 'zen';
-	const { spec } = ZEN_PRESETS[preset];
-	const seed = randomSeed();
-	if (!fresh && resume((s) => s.mode === 'zen' && s.preset === preset, spec, seed)) return;
-	begin('zen', spec, seed);
+	if (fresh) begin('zen', ZEN_PRESETS[preset].spec, randomSeed());
+	else resumeOrDeal();
 }
+
+/**
+ * Another open copy's saved game replaced this copy's. When it is a save of the puzzle in play
+ * here, the board here takes it up, undo history and clock included, since it is newer than
+ * what this copy shows; a Zen save is the same puzzle only with the same seed. A save that only
+ * ran the clock on in the other copy moves the clock here on to match. Otherwise, or when the
+ * save fails its checks, this copy keeps its board and the save, and no longer saves its board
+ * on its own.
+ */
+whenSavedGameReplaced((clockOnly) => {
+	if (session.mode === 'blitz' || session.loading || session.result || game.won) return;
+	if (!game.start.length) return;
+	const saved = /** @type {any} */ (profile.saved);
+	const { matches, spec, seed } = puzzle();
+	const ours = (/** @type {any} */ s) =>
+		matches(s) && (session.mode !== 'zen' || s.seed === session.seed);
+	if (clockOnly) {
+		const seconds = saved.game?.seconds;
+		if (!yielded && Number.isInteger(seconds)) game.seconds = seconds;
+	} else yielded = !resume(ours, spec, seed);
+});
 
 export function startBlitz() {
 	session.blitz = { left: BLITZ_SECONDS, solved: 0, score: 0, over: false, lastGain: 0 };
@@ -168,16 +249,15 @@ export function startBlitz() {
 /** Plays the same puzzle again from the start. */
 export function replay() {
 	if (session.mode === 'blitz') return startBlitz();
-	game.load(
+	token++;
+	cancelHint();
+	session.result = null;
+	deal(
 		game.start.map((t) => t.map((b) => b.color)),
 		game.capacity,
 		game.par,
 		session.mystery
 	);
-	boardToken = ++token;
-	cancelHint();
-	session.result = null;
-	save();
 }
 
 /** The next puzzle in the current mode. */
@@ -201,23 +281,20 @@ export const subtitle = () =>
 			? session.date
 			: '';
 
-/** Saves the game in progress so closing the app never loses it. */
-export function save() {
+/**
+ * Saves a change to the game in progress so closing the app never loses it.
+ * @param {number} [changed] when the player made it; 0 for a board just dealt (see saveGame)
+ */
+export function save(changed) {
 	if (session.mode === 'blitz' || game.won || session.loading) return;
-	profile.saved = {
-		mode: session.mode,
-		level: session.level,
-		date: session.date,
-		preset: session.preset,
-		seed: session.seed,
-		colors: session.colors,
-		boss: session.boss,
-		mystery: session.mystery,
-		game: game.snapshot()
-	};
+	const { mode, level, date, preset, seed, colors, boss, mystery } = session;
+	saveGame(
+		{ mode, level, date, preset, seed, colors, boss, mystery, attempt, game: game.snapshot() },
+		changed
+	);
+	yielded = false;
 }
 
-/** Whether a saved game exists for the given level. */
 /**
  * Whether a started game is saved that matches, such as one for a given level.
  * @param {(saved: any) => boolean} matches
@@ -236,8 +313,12 @@ export function tick(seconds = 1) {
 	}
 	game.seconds += seconds;
 	profile.stats.seconds += seconds;
-	save();
-	if (session.mode !== 'blitz') return;
+	if (session.mode !== 'blitz') {
+		// The clock runs on under the same revision: a copy that is only open changes nothing.
+		const saved = /** @type {any} */ (profile.saved);
+		if (!yielded && saved?.game) saved.game.seconds = game.seconds;
+		return;
+	}
 	session.blitz.left -= seconds;
 	if (session.blitz.left <= 0) endBlitz();
 }
@@ -324,7 +405,8 @@ export function finish(version = game.version) {
 	}
 
 	earn(coins);
-	profile.saved = null;
+	// Once another copy's save has replaced this game, that save is not this win's to clear.
+	if (!yielded) saveGame({ attempt });
 	const trophies = checkAchievements(true);
 	session.result = {
 		mode: session.mode,
@@ -363,7 +445,7 @@ function blitzSolved(r) {
 	const mine = token;
 	setTimeout(() => {
 		if (mine !== token || session.mode !== 'blitz' || b !== session.blitz || b.over) return;
-		const loading = begin('blitz', spec, seed, ready);
+		const loading = begin('blitz', spec, seed, { ready });
 		const nextToken = token;
 		loading.then(() => {
 			if (nextToken !== token || b !== session.blitz || b.over) return;

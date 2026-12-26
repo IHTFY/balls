@@ -4,6 +4,8 @@ import {
 	dateKey,
 	defaultProfile,
 	mergeProfiles,
+	onlyClockRan,
+	revisionOf,
 	sanitizeProfile,
 	STORAGE_KEY
 } from '../game/profile.js';
@@ -21,6 +23,12 @@ let stored = null;
  * shows cannot bring progress back.
  */
 let retired = false;
+/**
+ * Called when another open copy's saved game replaces this copy's, told whether it is the same
+ * game with only its clock run on.
+ * @type {(clockOnly: boolean) => void}
+ */
+let onSavedGame = () => {};
 
 /** @param {string | null} text */
 function parse(text) {
@@ -52,13 +60,33 @@ function load() {
 
 export const profile = $state(load());
 
+/** The highest revision of a saved game this copy has read or written. */
+let revision = revisionOf(profile.saved);
+
+/**
+ * Puts a game in the saved slot, or for a finished one only its attempt, as its newest revision.
+ * A revision is the time of the change, so of two copies' saves the one played last wins, and it
+ * is always above every revision this copy has seen, even after the device's clock is set back.
+ * @param {{ attempt?: string, [key: string]: unknown }} saved `attempt` names this play of the
+ *   puzzle, from the deal to the win
+ * @param {number} [changed] when the player changed the game; 0 for a board just dealt, which
+ *   replaces what this copy has seen but not moves another copy made meanwhile
+ */
+export function saveGame(saved, changed = Date.now()) {
+	revision = Math.max(revision + 1, changed);
+	profile.saved = { ...saved, revision };
+}
+
 /**
  * Takes in what another open copy of the game saved since this one last read storage, saved game
  * included, and puts this copy's unsaved changes back on top, so the next write builds on both.
  * Storage is read directly because its events can arrive late or after this copy next saves; an
  * event only says when to look.
+ * @param {(saved: any) => boolean} [wanted] which saved game the player is opening, if any. An
+ *   unfinished game of another puzzle that this copy has not stored yet is about to be replaced,
+ *   so it does not count against a wanted one in storage.
  */
-function sync() {
+function sync(wanted) {
 	const current = localStorage.getItem(STORAGE_KEY);
 	// Nothing there (removed, or emptied by something else): the next save puts this copy's back.
 	if (!current || current === stored) return;
@@ -71,8 +99,36 @@ function sync() {
 		return;
 	}
 	const base = parse(stored) ?? defaultProfile();
-	Object.assign(profile, mergeProfiles(base, $state.snapshot(profile), theirs));
+	const mine = $state.snapshot(profile);
+	const held = /** @type {any} */ (mine.saved);
+	const leaving = wanted && theirs.saved && wanted(theirs.saved) && held?.game && !wanted(held);
+	const merged = mergeProfiles(base, leaving ? { ...mine, saved: base.saved } : mine, theirs);
+	Object.assign(profile, merged);
 	stored = current;
+	revision = Math.max(revision, revisionOf(theirs.saved));
+	if (JSON.stringify(merged.saved) !== JSON.stringify(held))
+		onSavedGame(onlyClockRan(merged.saved, held));
+}
+
+/**
+ * Sets what to do when another open copy's saved game replaces this copy's.
+ * @param {(clockOnly: boolean) => void} listener told whether only the game's clock changed
+ */
+export function whenSavedGameReplaced(listener) {
+	onSavedGame = listener;
+}
+
+/**
+ * Takes in what other open copies saved, as when this copy comes back into view.
+ * @param {(saved: any) => boolean} [wanted] which saved game the player is opening, if any
+ */
+export function refresh(wanted) {
+	if (retired) return;
+	try {
+		sync(wanted);
+	} catch {
+		/* Storage is blocked: this copy keeps what it has. */
+	}
 }
 
 /** Stores the profile unless storage already holds it. */
@@ -99,12 +155,7 @@ export function persist() {
 }
 
 window.addEventListener('storage', (event) => {
-	if (event.key !== STORAGE_KEY || retired) return;
-	try {
-		sync();
-	} catch {
-		/* Storage is blocked: this copy keeps what it has. */
-	}
+	if (event.key === STORAGE_KEY) refresh();
 });
 
 /** @param {number} amount */

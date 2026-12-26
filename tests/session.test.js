@@ -724,7 +724,10 @@ test('a save triggered by the move event keeps the combo earned on that move and
 	game.tap(lastTo);
 	stop();
 	assert.equal(sawWin, true);
-	assert.equal(profile.saved, null, 'finishing the resumed board clears the saved game');
+	assert.ok(
+		!(/** @type {any} */ (profile.saved).game),
+		'finishing the resumed board clears the saved game'
+	);
 	assert.ok(session.result, 'resumed play must produce a result');
 	assert.equal(game.bestCombo, uninterruptedCombo);
 	assert.equal(session.result.score, uninterruptedScore);
