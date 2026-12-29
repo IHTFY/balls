@@ -692,16 +692,17 @@ for (const arrived of [true, false])
 		const elsewhere = page.evaluate(
 			({ saved, arrived }) =>
 				new Promise((resolve) => {
-					const look = () => {
-						if (!document.querySelector('.finishing')) return requestAnimationFrame(look);
+					// An observer runs before any timer, so a slow device cannot get the first move in first.
+					new MutationObserver((_, observer) => {
+						if (!document.querySelector('.finishing')) return;
+						observer.disconnect();
 						const key = 'balls.profile.v1';
 						const profile = JSON.parse(localStorage.getItem(key) ?? '{}');
 						profile.saved = { ...saved, revision: Date.now() + 1 };
 						localStorage.setItem(key, JSON.stringify(profile));
 						if (arrived) window.dispatchEvent(new StorageEvent('storage', { key }));
 						resolve(true);
-					};
-					look();
+					}).observe(document.body, { childList: true, subtree: true });
 				}),
 			{
 				saved: { ...openSave(16, [[0, 1], [1, 1, 1], [0, 0, 0], []]), attempt: 'elsewhere' },
