@@ -10,7 +10,14 @@ import {
 	nextLevel,
 	ZEN_PRESETS
 } from '../game/levels.js';
-import { dateKey, isNextDay, revisionOf } from '../game/profile.js';
+import {
+	dateKey,
+	hasProgress,
+	isNextDay,
+	revisionOf,
+	SAVE_SLOTS,
+	slotOf
+} from '../game/profile.js';
 import { MAX_ADDED_TUBES } from '../game/rules.js';
 import { dailyCoins, levelCoins, MAX_SCORE, rankFor, scoreFor, starsFor } from '../game/scoring.js';
 import { generate, search } from '../puzzles.js';
@@ -93,6 +100,9 @@ let attempt;
 /** @type {Promise<import('../puzzles.js').Puzzle> | null} */
 let upcoming = null;
 
+/** The game saved for the mode in play. @returns {any} */
+const savedHere = () => profile[slotOf(session.mode)];
+
 const randomSeed = () => Math.floor(Math.random() * 2 ** 32);
 
 /**
@@ -106,9 +116,9 @@ const randomSeed = () => Math.floor(Math.random() * 2 ** 32);
  */
 async function begin(mode, spec, seed, { ready, matches } = {}) {
 	const mine = ++token;
-	const known = revisionOf(profile.saved);
 	cancelHint();
 	session.mode = mode;
+	const known = revisionOf(savedHere());
 	session.seed = seed;
 	session.colors = spec.colors;
 	session.boss = !!spec.boss;
@@ -122,9 +132,8 @@ async function begin(mode, spec, seed, { ready, matches } = {}) {
 	if (matches && resume(matches, spec, seed)) return;
 	deal(puzzle.tubes, puzzle.capacity, puzzle.par, puzzle.mystery);
 	// A game another open copy played on meanwhile stays saved until a move is made here.
-	const saved = /** @type {any} */ (profile.saved);
-	const played = saved?.game?.moves > 0 || saved?.game?.tubesAdded > 0;
-	if (mode !== 'blitz' && revisionOf(saved) !== known && played) yielded = true;
+	const saved = savedHere();
+	if (mode !== 'blitz' && revisionOf(saved) !== known && hasProgress(saved)) yielded = true;
 	else save(0);
 }
 
@@ -149,7 +158,7 @@ function deal(...board) {
  * @param {number} seed the puzzle's seed
  */
 function resume(matches, spec, seed) {
-	const saved = /** @type {any} */ (profile.saved);
+	const saved = savedHere();
 	if (!saved || !matches(saved)) return false;
 	if (!game.restore($state.snapshot(saved.game), spec)) return false;
 	token++;
@@ -231,15 +240,15 @@ export function startZen(preset, fresh = false) {
  * save fails its checks, this copy keeps its board and the save, and no longer saves its board
  * on its own.
  */
-whenSavedGameReplaced((clockOnly) => {
-	if (session.mode === 'blitz' || session.loading || session.result || game.won) return;
+whenSavedGameReplaced((slot, clockOnly) => {
+	if (session.mode === 'blitz' || slot !== slotOf(session.mode)) return;
+	if (session.loading || session.result || game.won) return;
 	if (!game.start.length) return;
-	const saved = /** @type {any} */ (profile.saved);
 	const { matches, spec, seed } = puzzle();
 	const ours = (/** @type {any} */ s) =>
 		matches(s) && (session.mode !== 'zen' || s.seed === session.seed);
 	if (clockOnly) {
-		const seconds = saved.game?.seconds;
+		const seconds = savedHere().game?.seconds;
 		if (!yielded && Number.isInteger(seconds)) game.seconds = seconds;
 	} else {
 		yielded = !resume(ours, spec, seed);
@@ -311,10 +320,23 @@ export function save(changed) {
  * Whether a started game is saved that matches, such as one for a given level.
  * @param {(saved: any) => boolean} matches
  */
-export const hasSave = (matches) => {
+export const hasSave = (matches) =>
+	SAVE_SLOTS.some((slot) => {
+		const s = /** @type {any} */ (profile[slot]);
+		return hasProgress(s) && matches(s);
+	});
+
+/**
+ * The unfinished level that starting `level` would replace, or 0 when there is none. A damaged
+ * save can name a level the player cannot open, which does not count.
+ * @param {number} level
+ * @returns {number}
+ */
+export function levelReplacedBy(level) {
 	const s = /** @type {any} */ (profile.saved);
-	return !!s && s.game?.moves > 0 && matches(s);
-};
+	const open = Number.isInteger(s?.level) && s.level >= 1 && s.level <= profile.unlocked;
+	return open && s.mode === 'level' && s.level !== level && hasProgress(s) ? s.level : 0;
+}
 
 /** @param {number} [seconds] whole seconds of active play since the previous tick */
 export function tick(seconds = 1) {
@@ -327,7 +349,7 @@ export function tick(seconds = 1) {
 	profile.stats.seconds += seconds;
 	if (session.mode !== 'blitz') {
 		// The clock runs on under the same revision: a copy that is only open changes nothing.
-		const saved = /** @type {any} */ (profile.saved);
+		const saved = savedHere();
 		if (!yielded && saved?.game) saved.game.seconds = game.seconds;
 		return;
 	}
@@ -420,9 +442,9 @@ export function finish(version = game.version) {
 	// Once another copy's save has replaced this game, that save is not this win's to clear. Its
 	// event may not have arrived yet.
 	refresh();
-	const saved = /** @type {any} */ (profile.saved);
+	const saved = savedHere();
 	const replaced = saved?.game && !(puzzle().matches(saved) && saved.attempt === attempt);
-	if (!yielded && !replaced) saveGame({ attempt });
+	if (!yielded && !replaced) saveGame({ mode: session.mode, attempt });
 	const trophies = checkAchievements(true);
 	session.result = {
 		mode: session.mode,

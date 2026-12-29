@@ -22,18 +22,12 @@
 	import { sound } from '../fx/audio.js';
 	import { go, nav } from '../state/nav.svelte.js';
 	import { profile } from '../state/profile.svelte.js';
-	import {
-		giftReady,
-		hasSave,
-		startBlitz,
-		startDaily,
-		session,
-		startLevel
-	} from '../state/session.svelte.js';
+	import { giftReady, hasSave, startBlitz, startDaily, session } from '../state/session.svelte.js';
 	import { adAsked, adForScreen } from '../ads.js';
 	import { isBuyer } from '../state/ads.svelte.js';
 	import AdAside from './AdAside.svelte';
 	import CoinChip from './CoinChip.svelte';
+	import { openLevel } from './open-level.js';
 	import UpdatePrompt from './UpdatePrompt.svelte';
 	import { MORE_GAMES_URL } from '../support.js';
 
@@ -47,6 +41,7 @@
 	);
 	const earned = $derived(earnedCount(profile));
 	const gift = $derived(giftReady(today));
+	const dailyStarted = $derived(hasSave((s) => s.mode === 'daily' && s.date === today));
 
 	// One ad under the links, once a game has ended in this tab: not while the gift
 	// button floats over the bottom or a dialog covers the screen, and not again
@@ -139,7 +134,7 @@
 
 	<UpdatePrompt />
 
-	<button class="play-button primary" onclick={() => play(() => startLevel(level))}>
+	<button class="play-button primary" onclick={() => openLevel(level)}>
 		<span class="play-main"
 			><Play class="play-icon" size={30} fill="currentColor" aria-hidden="true" /><span
 				class="play-word"
@@ -157,7 +152,8 @@
 			<span class="mode-icon"><CalendarDays size={34} /></span>
 			<b>Daily</b>
 			<small>
-				{#if dailyDone}✓ Done · next in {untilTomorrow}{:else}New puzzle today!{/if}
+				{#if dailyDone}✓ Done · next in {untilTomorrow}{:else if dailyStarted}Continue{:else}New
+					puzzle today!{/if}
 			</small>
 			{#if profile.daily.streak && streakAlive}<span class="pill"
 					><Flame size={12} /> {profile.daily.streak}</span
