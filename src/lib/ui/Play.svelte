@@ -14,6 +14,7 @@
 	import Icon from './Icon.svelte';
 	import { skinById } from '../game/cosmetics.js';
 	import { clock } from '../game/format.js';
+	import { nextLevel } from '../game/levels.js';
 	import { canMove, MAX_ADDED_TUBES } from '../game/rules.js';
 	import { starsFor } from '../game/scoring.js';
 	import { breakThen } from '../ads.js';
@@ -45,6 +46,7 @@
 	} from '../state/session.svelte.js';
 	import Board from './Board.svelte';
 	import CoinChip from './CoinChip.svelte';
+	import { askToReplace } from './open-level.js';
 	import Results from './Results.svelte';
 
 	/** @type {{ reduced: boolean }} */
@@ -283,6 +285,11 @@
 		finishTimer = setTimeout(step, reduced ? 300 : 700);
 	}
 
+	// Another open copy can have played on in a level while the results were up here.
+	const asksFirst = (/** @type {number} */ level) =>
+		session.mode === 'level' && askToReplace(level);
+	const nextAsksFirst = () => asksFirst(nextLevel(session.level));
+
 	/** @param {KeyboardEvent} e */
 	function onKey(e) {
 		if (nav.dialog || session.loading || session.result || finishing || e.metaKey || e.altKey)
@@ -470,6 +477,7 @@
 		result={session.result}
 		onnext={(breakNext, stillDue) => {
 			sound.tap();
+			if (nextAsksFirst()) return;
 			if (!breakNext) return next();
 			const { result } = session;
 			breakThen({
@@ -482,12 +490,12 @@
 					/** @type {HTMLElement | null} */ (document.activeElement)?.blur();
 				},
 				resume: () => silenceForAd(false),
-				go: next
+				go: () => nextAsksFirst() || next()
 			});
 		}}
 		onreplay={() => {
 			sound.tap();
-			replay();
+			if (!asksFirst(session.level)) replay();
 		}}
 		onhome={() => go(session.mode === 'level' ? 'levels' : 'home')}
 	/>

@@ -277,6 +277,8 @@ test('the home screen catches up on the date when the page comes back', async ({
 test('the Daily and a level both stay unfinished, and another level asks before replacing one', async ({
 	page
 }) => {
+	// A Thursday: Friday's Daily hides balls, so its solution can't be read off the board.
+	await page.clock.install({ time: new Date('2026-10-22T12:00:00') });
 	await open(page, { unlocked: 6, stars: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3 } });
 	const daily = page.getByRole('button', { name: /Daily/ });
 	const home = page.getByRole('button', { name: 'Home' });
@@ -320,6 +322,40 @@ test('the Daily and a level both stay unfinished, and another level asks before 
 	await expect(page.getByRole('heading', { name: 'Level 3' })).toBeVisible();
 	await expect.poll(async () => (await stored(page)).saved?.level).toBe(3);
 });
+
+for (const { button, level } of [
+	{ button: 'Replay', level: 1 },
+	{ button: 'Next ›', level: 2 }
+])
+	test(`${button} asks before replacing a level played on in another copy`, async ({ context }) => {
+		const page = await context.newPage();
+		await open(page, { unlocked: 6, stars: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3 } });
+		await page.getByRole('button', { name: /Levels/ }).click();
+		await page.getByRole('button', { name: /^Level 1,/ }).click();
+		await waitForBoard(page);
+		await solveBoard(page);
+		await expect(results(page)).toBeVisible();
+		await expect.poll(async () => (await stored(page)).stats?.solved).toBe(1);
+
+		const other = await context.newPage();
+		await other.goto('/');
+		await other.getByRole('button', { name: /Play.*Level 6/ }).click();
+		await waitForBoard(other);
+		const { tubes, capacity } = await readBoard(other);
+		const [from, to] = (solve(tubes, capacity).moves ?? [])[0];
+		await tap(other, from);
+		await tap(other, to);
+		await expect.poll(async () => (await stored(other)).saved?.game?.moves).toBe(1);
+		const board = await readBoard(other);
+		await other.close();
+
+		await results(page).getByRole('button', { name: button }).click();
+		const ask = page.getByRole('dialog', { name: 'Level 6 isn’t finished' });
+		await expect(ask.getByRole('button', { name: `Start Level ${level}` })).toBeVisible();
+		await ask.getByRole('button', { name: 'Continue Level 6' }).click();
+		await waitForBoard(page);
+		expect(await readBoard(page)).toEqual(board);
+	});
 
 test('the question about an unfinished level follows what another copy does', async ({ page }) => {
 	await open(page, { unlocked: 7, stars: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3 } });
