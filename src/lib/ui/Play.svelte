@@ -21,7 +21,7 @@
 	import { clearParticles } from '../fx/particles.js';
 	import { buzz, pulses } from '../fx/haptics.js';
 	import { go, nav } from '../state/nav.svelte.js';
-	import { profile } from '../state/profile.svelte.js';
+	import { profile, refresh } from '../state/profile.svelte.js';
 	import { notify } from '../state/toasts.svelte.js';
 	import { search } from '../puzzles.js';
 	import {
@@ -31,6 +31,7 @@
 		findFinish,
 		finish,
 		game,
+		hasYielded,
 		HINT_PRICE,
 		next,
 		replay,
@@ -255,14 +256,17 @@
 
 	/** @param {[number, number][]} moves single-ball moves that win from here */
 	function playFinish(moves) {
-		if (left || session.loading || session.result || finishing || game.won) return;
+		if (left || hasYielded() || session.loading || session.result || finishing || game.won) return;
 		const board = game.start;
 		finishing = true;
 		run = 0;
 		game.selected = -1;
 		const step = () => {
+			// Another copy's save may be in storage before its event arrives.
+			refresh();
 			if (
 				left ||
+				hasYielded() ||
 				session.loading ||
 				session.result ||
 				board !== game.start ||
