@@ -274,39 +274,54 @@ test('the home screen catches up on the date when the page comes back', async ({
 	await expect(daily).toContainText('New puzzle today!');
 });
 
-test('the Daily and a level both stay unfinished, and another level asks before replacing one', async ({
-	page
-}) => {
+/**
+ * Makes one move on the board that is open.
+ * @param {import('@playwright/test').Page} page
+ */
+async function moveOnce(page) {
+	await waitForBoard(page);
+	const { tubes, capacity } = await readBoard(page);
+	const [from, to] = (solve(tubes, capacity).moves ?? [])[0];
+	await tap(page, from);
+	await tap(page, to);
+	return readBoard(page);
+}
+
+/**
+ * Leaves level 6 and the Daily one move in, then reloads the home screen.
+ * @param {import('@playwright/test').Page} page
+ */
+async function leaveBothUnfinished(page) {
 	// A Thursday: Friday's Daily hides balls, so its solution can't be read off the board.
 	await page.clock.install({ time: new Date('2026-10-22T12:00:00') });
 	await open(page, { unlocked: 6, stars: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3 } });
 	const daily = page.getByRole('button', { name: /Daily/ });
 	const home = page.getByRole('button', { name: 'Home' });
-	/** Makes one move on the board that is open. */
-	const move = async () => {
-		await waitForBoard(page);
-		const { tubes, capacity } = await readBoard(page);
-		const [from, to] = (solve(tubes, capacity).moves ?? [])[0];
-		await tap(page, from);
-		await tap(page, to);
-		return readBoard(page);
-	};
 	await page.getByRole('button', { name: /Play.*Level 6/ }).click();
-	const level = await move();
+	const level = await moveOnce(page);
 	await home.click();
 	await expect(daily).toContainText('New puzzle today!');
 	await daily.click();
-	const challenge = await move();
+	const challenge = await moveOnce(page);
 	await home.click();
 	await expect(daily).toContainText('Continue');
 	await expect(page.getByRole('button', { name: /Continue.*Level 6/ })).toBeVisible();
 	await page.waitForTimeout(700);
 	await page.reload();
+	return { level, challenge };
+}
 
-	await daily.click();
+test('the Daily stays unfinished beside an unfinished level', async ({ page }) => {
+	const { challenge } = await leaveBothUnfinished(page);
+	await page.getByRole('button', { name: /Daily/ }).click();
 	await waitForBoard(page);
 	expect(await readBoard(page)).toEqual(challenge);
-	await home.click();
+});
+
+test('another level asks before replacing one left beside the Daily, and Continue restores it', async ({
+	page
+}) => {
+	const { level } = await leaveBothUnfinished(page);
 	await page.getByRole('button', { name: /Levels/ }).click();
 	await page.getByRole('button', { name: /^Level 3,/ }).click();
 	const ask = page.getByRole('dialog', { name: 'Level 6 isn’t finished' });
@@ -314,9 +329,16 @@ test('the Daily and a level both stay unfinished, and another level asks before 
 	await ask.getByRole('button', { name: 'Continue Level 6' }).click();
 	await waitForBoard(page);
 	expect(await readBoard(page)).toEqual(level);
+});
+
+test('another level can replace an unfinished one', async ({ page }) => {
+	await open(page, { unlocked: 6, stars: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3 } });
+	await page.getByRole('button', { name: /Play.*Level 6/ }).click();
+	await moveOnce(page);
 	await page.getByRole('button', { name: 'Home' }).click();
 	await page.getByRole('button', { name: /Levels/ }).click();
 	await page.getByRole('button', { name: /^Level 3,/ }).click();
+	const ask = page.getByRole('dialog', { name: 'Level 6 isn’t finished' });
 	await ask.getByRole('button', { name: 'Start Level 3' }).click();
 	await waitForBoard(page);
 	await expect(page.getByRole('heading', { name: 'Level 3' })).toBeVisible();
