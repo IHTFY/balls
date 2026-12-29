@@ -305,6 +305,59 @@ test('a level won with its last move leaves a Daily started elsewhere meanwhile'
 	assert.equal(later.profile.unlocked, 7, 'the win is stored too');
 });
 
+test('a level won before the event of a save made elsewhere arrives leaves that save', async () => {
+	const { a, b } = await twoCopies('level');
+	const moves = solve(a.game.colorTubes, a.game.capacity).moves ?? [];
+	for (const [from, to] of moves.slice(0, -1)) {
+		a.game.tap(from);
+		a.game.tap(to);
+	}
+	a.persist();
+	b.startLevel(5);
+	await settle();
+	move(b);
+	b.persist();
+	win(a);
+	a.persist();
+	assert.equal(storedGame().level, 5);
+	assert.equal(storedBoard(), board(b));
+	assert.equal(a.profile.unlocked, 7);
+});
+
+test('moves saved in another puzzle while a level is being made stay until a move here', async () => {
+	const [a, b] = [await openCopy(), await openCopy()];
+	b.startLevel(5);
+	await settle();
+	a.startLevel(6);
+	assert.equal(a.session.loading, true);
+	move(b);
+	b.persist();
+	await settle();
+	assert.equal(a.session.loading, false);
+	a.tick();
+	a.persist();
+	assert.equal(storedGame().level, 5);
+	assert.equal(storedBoard(), board(b));
+	move(a);
+	a.persist();
+	assert.equal(storedGame().level, 6);
+});
+
+test('a hint still being searched for is dropped when another puzzle is saved elsewhere', async () => {
+	const { a, b } = await twoCopies('level');
+	b.startLevel(5);
+	await settle();
+	const hint = a.requestHint();
+	move(b);
+	b.persist();
+	announce();
+	assert.equal(await hint, 'busy');
+	assert.equal(a.session.hintBusy, false);
+	a.persist();
+	assert.equal(storedGame().level, 5);
+	assert.equal(storedBoard(), board(b));
+});
+
 test('a Zen save of another puzzle with the same preset does not replace the board here', async () => {
 	const { a, b } = await twoCopies('zen');
 	const shown = board(a);

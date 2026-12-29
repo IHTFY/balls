@@ -31,6 +31,7 @@
 		findFinish,
 		finish,
 		game,
+		hasYielded,
 		HINT_PRICE,
 		next,
 		replay,
@@ -255,7 +256,7 @@
 
 	/** @param {[number, number][]} moves single-ball moves that win from here */
 	function playFinish(moves) {
-		if (left || session.loading || session.result || finishing || game.won) return;
+		if (left || hasYielded() || session.loading || session.result || finishing || game.won) return;
 		const board = game.start;
 		finishing = true;
 		run = 0;
@@ -263,6 +264,7 @@
 		const step = () => {
 			if (
 				left ||
+				hasYielded() ||
 				session.loading ||
 				session.result ||
 				board !== game.start ||
