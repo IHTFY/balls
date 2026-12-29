@@ -127,11 +127,9 @@ async function begin(mode, spec, seed, { ready, matches } = {}) {
 	session.loading = true;
 	const puzzle = await (ready ?? generate(spec, seed));
 	if (mine !== token) return;
-	if (matches) {
-		// Another open copy may have saved this puzzle meanwhile, its event not yet arrived.
-		refresh(matches);
-		if (resume(matches, spec, seed)) return;
-	}
+	// Another open copy may have saved a game meanwhile, its event not yet arrived.
+	refresh(matches);
+	if (matches && resume(matches, spec, seed)) return;
 	deal(puzzle.tubes, puzzle.capacity, puzzle.par, puzzle.mystery);
 	// A game another open copy played on meanwhile stays saved until a move is made here.
 	const saved = savedHere();
@@ -549,6 +547,8 @@ export async function requestHint() {
 		// A canceled or superseded search must not unlock the next one's button.
 		if (mine === token && epoch === hintEpoch) session.hintBusy = false;
 	}
+	// Another open copy may have saved a different puzzle meanwhile, its event not yet arrived.
+	refresh();
 	// A board left or changed while searching shows nothing, so nothing is charged.
 	if (mine !== token || epoch !== hintEpoch || version !== game.version) return 'busy';
 	if (result.status === 'solved' && result.moves.length) {

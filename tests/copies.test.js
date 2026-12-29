@@ -343,20 +343,58 @@ test('moves saved in another puzzle while a level is being made stay until a mov
 	assert.equal(storedGame().level, 6);
 });
 
-test('a hint still being searched for is dropped when another puzzle is saved elsewhere', async () => {
-	const { a, b } = await twoCopies('level');
+test('an extra tube bought in another puzzle while a level is being made stays', async () => {
+	const [a, b] = [await openCopy(), await openCopy()];
+	b.profile.coins = 1000;
 	b.startLevel(5);
 	await settle();
-	const hint = a.requestHint();
-	move(b);
+	a.startLevel(6);
+	assert.equal(b.addTube(), 'ok');
 	b.persist();
-	announce();
-	assert.equal(await hint, 'busy');
-	assert.equal(a.session.hintBusy, false);
+	await settle();
 	a.persist();
 	assert.equal(storedGame().level, 5);
-	assert.equal(storedBoard(), board(b));
+	assert.equal(storedGame().game.tubesAdded, 1);
 });
+
+test('moves saved elsewhere while the next Zen puzzle is being made stay, even after the clock is set back', async () => {
+	const { a, b } = await twoCopies('zen');
+	a.startZen('medium');
+	await settle();
+	win(a);
+	a.persist();
+	b.refresh();
+	a.next();
+	assert.equal(a.session.loading, true);
+	now -= 60_000;
+	move(b);
+	now += 60_000;
+	b.persist();
+	await settle();
+	assert.equal(a.session.loading, false);
+	a.tick();
+	a.persist();
+	assert.equal(storedGame('zen').preset, 'easy');
+	assert.equal(storedBoard('zen'), board(b));
+});
+
+for (const arrived of [true, false])
+	test(`a hint still being searched for is dropped when another puzzle is saved elsewhere, its event ${arrived ? 'in' : 'still to come'}`, async () => {
+		const { a, b } = await twoCopies('level');
+		b.startLevel(5);
+		await settle();
+		const hints = a.profile.hints;
+		const hint = a.requestHint();
+		move(b);
+		b.persist();
+		if (arrived) announce();
+		assert.equal(await hint, 'busy');
+		assert.equal(a.session.hintBusy, false);
+		assert.equal(a.profile.hints, hints);
+		a.persist();
+		assert.equal(storedGame().level, 5);
+		assert.equal(storedBoard(), board(b));
+	});
 
 test('a Zen save of another puzzle with the same preset does not replace the board here', async () => {
 	const { a, b } = await twoCopies('zen');
