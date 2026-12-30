@@ -675,6 +675,58 @@ test('with auto-finish on, the game plays out the matching moves left', async ({
 	await expect(results(page).getByText('Moves').locator('..')).toContainText('3');
 });
 
+for (const arrived of [true, false])
+	test(`auto-finish stops when another copy saves a different level, its event ${arrived ? 'in' : 'still to come'}`, async ({
+		page
+	}) => {
+		// With reduced motion the first move comes before this copy next saves.
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await open(page, {
+			unlocked: 17,
+			settings: { music: false, autoFinish: true },
+			saved: openSave(17, [[0, 1], [1, 1, 1], [0, 0, 0], []])
+		});
+		await page.getByRole('button', { name: /Level 17/ }).click();
+		await waitForBoard(page);
+		// Saved as another tab does, in the moment between the auto-finish starting and its first move.
+		const elsewhere = page.evaluate(
+			({ saved, arrived }) =>
+				new Promise((resolve) => {
+					// An observer runs before any timer, so a slow device cannot get the first move in first.
+					new MutationObserver((_, observer) => {
+						if (!document.querySelector('.finishing')) return;
+						observer.disconnect();
+						const key = 'balls.profile.v1';
+						const profile = JSON.parse(localStorage.getItem(key) ?? '{}');
+						profile.saved = { ...saved, revision: Date.now() + 1 };
+						localStorage.setItem(key, JSON.stringify(profile));
+						if (arrived) window.dispatchEvent(new StorageEvent('storage', { key }));
+						resolve(true);
+					}).observe(document.body, { childList: true, subtree: true });
+				}),
+			{
+				saved: { ...openSave(16, [[0, 1], [1, 1, 1], [0, 0, 0], []]), attempt: 'elsewhere' },
+				arrived
+			}
+		);
+		await tap(page, 0);
+		await tap(page, 3);
+		await elsewhere;
+		await expect(page.getByText('Only moves left')).toHaveCount(0);
+		// Longer than the moves left would take, and than the wait before a save.
+		await page.waitForTimeout(2500);
+		await expect(page.locator('[data-state="playing"]')).toBeVisible();
+		const level = () =>
+			page.evaluate(
+				() => JSON.parse(localStorage.getItem('balls.profile.v1') ?? '{}').saved?.level
+			);
+		expect(await level()).toBe(16);
+		// The player's own move takes the save back, and auto-finish may win the level from there.
+		await tap(page, 0);
+		await tap(page, 2);
+		await expect.poll(level).not.toBe(16);
+	});
+
 test('decorative loops pause after 15 seconds without input and resume on input', async ({
 	page
 }) => {

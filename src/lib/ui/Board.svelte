@@ -1,5 +1,6 @@
 <script>
 	import ArrowBigDown from '@lucide/svelte/icons/arrow-big-down';
+	import { onDestroy } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { computeLayout, slotCenter } from '../game/layout.js';
 	import { burst, confetti, shimmer } from '../fx/particles.js';
@@ -177,6 +178,19 @@
 
 	const PRAISE = ['Sorted!', 'Nice!', 'Great!', 'Superb!', 'Amazing!', 'Unstoppable!'];
 
+	// Effects still on their way when the board goes are dropped, so none start over the next
+	// screen or its ad. Play clears those in flight when the player leaves it.
+	/** @type {SvelteSet<ReturnType<typeof setTimeout>>} */
+	const effectTimers = new SvelteSet();
+	const later = (/** @type {() => void} */ fn, /** @type {number} */ ms) => {
+		const timer = setTimeout(() => {
+			effectTimers.delete(timer);
+			fn();
+		}, ms);
+		effectTimers.add(timer);
+	};
+	onDestroy(() => effectTimers.forEach(clearTimeout));
+
 	$effect(() =>
 		game.on((event) => {
 			if (event.type === 'invalid') {
@@ -193,7 +207,7 @@
 			} else if (event.type === 'complete') {
 				const rect = tubeRect(event.tube);
 				const color = skin.colors[event.color % skin.colors.length];
-				setTimeout(
+				later(
 					() => {
 						burst(
 							rect.left + rect.width / 2,
@@ -227,9 +241,9 @@
 					big: false
 				});
 			} else if (event.type === 'reveal') {
-				setTimeout(() => shimmer(tubeRect(event.tube), '#fff', 8), 250);
+				later(() => shimmer(tubeRect(event.tube), '#fff', 8), 250);
 			} else if (event.type === 'win') {
-				setTimeout(
+				later(
 					() => {
 						confetti([...skin.colors.slice(0, 8), '#ffffff']);
 						if (reduced) return;
@@ -482,6 +496,17 @@
 	.hint-from .glass,
 	.hint-to .glass {
 		border-color: var(--accent-2);
+		box-shadow: 0 0 4px var(--accent-2);
+	}
+	.tube.hint-from::after,
+	.tube.hint-to::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		pointer-events: none;
+		box-shadow: 0 0 22px var(--accent-2);
+		will-change: opacity;
 		animation: hint-glow 0.9s ease-in-out infinite alternate;
 	}
 	.key {
@@ -559,10 +584,10 @@
 	}
 	@keyframes hint-glow {
 		from {
-			box-shadow: 0 0 4px var(--accent-2);
+			opacity: 0;
 		}
 		to {
-			box-shadow: 0 0 22px var(--accent-2);
+			opacity: 1;
 		}
 	}
 	@keyframes bob {
@@ -589,16 +614,32 @@
 			transform: translate(-50%, -260%) scale(1);
 		}
 	}
+	:global(.app.idle) .tube.hint-from::after,
+	:global(.app.idle) .tube.hint-to::after,
+	:global(.app.idle) .ball-slot.up > :global(:first-child),
+	:global(.app.idle) .arrow {
+		animation-play-state: paused;
+	}
 	@media (prefers-reduced-motion: reduce) {
 		.tube,
 		.popped,
 		.ball-slot.up > :global(:first-child) {
 			animation: none;
 		}
+		.tube.hint-from::after,
+		.tube.hint-to::after {
+			animation: none;
+			opacity: 0.7;
+		}
 	}
 	:global(.reduced) .tube,
 	:global(.reduced) .ball-slot.up > :global(:first-child),
 	:global(.reduced) .arrow {
 		animation: none;
+	}
+	:global(.reduced) .tube.hint-from::after,
+	:global(.reduced) .tube.hint-to::after {
+		animation: none;
+		opacity: 0.7;
 	}
 </style>

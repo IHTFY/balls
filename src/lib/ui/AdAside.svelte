@@ -1,5 +1,6 @@
 <script>
 	import { AD_ASIDE_EXTRA, fitAdSize, releaseAd, showAd } from '../ads.js';
+	import { clearParticles } from '../fx/particles.js';
 
 	/**
 	 * One ad under the content above it: the Privacy link first, then the label, and
@@ -52,6 +53,11 @@
 		if (!size) size = fitAdSize(room(), across());
 		else fits = AD_ASIDE_EXTRA + Number(height) <= room() && Number(width) <= across();
 	}
+
+	// Nothing flies over the box: sparks from a gift claimed just before it showed go at once.
+	$effect(() => {
+		if (box && fits) clearParticles();
+	});
 
 	// A hidden box asks nothing; it asks when the window lets it show again, unless it asked
 	// before: the ad it got stays in the box.

@@ -6,9 +6,9 @@ Security stage: public. The game is a static site with no server, accounts, or s
 
 CI runs `pnpm audit` and fails on any advisory. Both advisories below are in build-time tools; neither package is in the built site that players load.
 
-### minimatch (GHSA-g3hv-75wg-m249), fixed
+### minimatch (GHSA-g3hv-75wg-m249, GHSA-p9q2-3w37-w9wr), fixed
 
-Reached only through eslint. No eslint release uses a patched minimatch yet (eslint 10.14.0 still asks for `^10.2.6`), so `pnpm-workspace.yaml` overrides `minimatch` to `^11.0.1`. Remove the override once eslint depends on minimatch 11 or later.
+Reached only through eslint. No eslint release uses a patched minimatch yet (eslint 10.14.0 still asks for `^10.2.6`), so `pnpm-workspace.yaml` overrides `minimatch` to 11.0.25. Remove the override once eslint depends on minimatch 11 or later.
 
 ### deepmerge (GHSA-gcqx-w48m-w2h4), ignored
 

@@ -192,3 +192,49 @@ test('the canvas is shown only while particles are flying', async (t) => {
 		detach();
 	}
 });
+
+test('clearing drops every particle in flight and hides the canvas at once', async (t) => {
+	t.mock.method(Math, 'random', () => 0.5);
+	t.mock.method(performance, 'now', () => 0);
+	/** @type {FrameRequestCallback[]} */
+	const requested = [];
+	/** @type {number[]} */
+	const cancelled = [];
+	Object.assign(globalThis, {
+		window: { devicePixelRatio: 1 },
+		innerWidth: 400,
+		innerHeight: 800,
+		addEventListener: () => {},
+		removeEventListener: () => {},
+		cancelAnimationFrame: (/** @type {number} */ id) => cancelled.push(id),
+		requestAnimationFrame: (/** @type {FrameRequestCallback} */ callback) => {
+			requested.push(callback);
+			return 7;
+		}
+	});
+	const particles = await import(`../src/lib/fx/particles.js?${fresh++}`);
+	let drawn = 0;
+	const context = new Proxy(
+		{ fillRect: () => drawn++ },
+		{ get: (target, key) => Reflect.get(target, key) ?? (() => {}) }
+	);
+	const canvas = /** @type {HTMLCanvasElement} */ (
+		/** @type {unknown} */ ({ getContext: () => context, hidden: false })
+	);
+	const detach = particles.attachCanvas(canvas);
+	try {
+		particles.confetti(['#fff'], 4);
+		assert.equal(canvas.hidden, false);
+		particles.clearParticles();
+		assert.equal(canvas.hidden, true, 'hidden as soon as it is cleared');
+		assert.deepEqual(cancelled, [7], 'the pending frame is cancelled');
+		// The next effect starts a new loop and shows the canvas again.
+		particles.confetti(['#fff'], 4);
+		assert.equal(canvas.hidden, false);
+		assert.equal(requested.length, 2, 'a new frame is requested');
+		requested[1](16);
+		assert.equal(drawn, 4, 'only the new confetti is drawn');
+	} finally {
+		detach();
+	}
+});

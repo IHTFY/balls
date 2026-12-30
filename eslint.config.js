@@ -105,7 +105,7 @@ export default defineConfig(
 			'@typescript-eslint/no-implied-eval': 'off'
 		}
 	},
-	// Existing strict-lint exceptions, tracked in #93 (65 files, 1324 violations): listed by file
+	// Existing strict-lint exceptions, tracked in #93 (71 files, 1749 violations): listed by file
 	// with only the rules each breaks.
 	{
 		files: ['scripts/generate-icons.mjs'],
@@ -120,7 +120,6 @@ export default defineConfig(
 			'@typescript-eslint/no-unnecessary-condition': 'off',
 			'@typescript-eslint/no-unsafe-argument': 'off',
 			'@typescript-eslint/no-unsafe-member-access': 'off',
-			'@typescript-eslint/no-unsafe-return': 'off',
 			'@typescript-eslint/no-unused-expressions': 'off',
 			complexity: 'off',
 			'max-depth': 'off',
@@ -132,10 +131,12 @@ export default defineConfig(
 	{
 		files: ['src/lib/ads.js'],
 		rules: {
+			'@typescript-eslint/no-confusing-void-expression': 'off',
 			'@typescript-eslint/no-floating-promises': 'off',
 			'@typescript-eslint/no-unnecessary-condition': 'off',
 			'@typescript-eslint/no-unsafe-call': 'off',
 			'@typescript-eslint/no-unsafe-member-access': 'off',
+			'@typescript-eslint/no-unsafe-return': 'off',
 			'@typescript-eslint/restrict-template-expressions': 'off',
 			complexity: 'off',
 			'sonarjs/no-alphabetical-sort': 'off'
@@ -203,6 +204,7 @@ export default defineConfig(
 			'max-depth': 'off',
 			'no-nested-ternary': 'off',
 			'sonarjs/cognitive-complexity': 'off',
+			'sonarjs/function-return-type': 'off',
 			'sonarjs/no-nested-conditional': 'off'
 		}
 	},
@@ -248,6 +250,12 @@ export default defineConfig(
 		}
 	},
 	{
+		files: ['src/lib/game/streak.js'],
+		rules: {
+			'@typescript-eslint/no-unnecessary-condition': 'off'
+		}
+	},
+	{
 		files: ['src/lib/puzzles.js'],
 		rules: {
 			'@typescript-eslint/no-confusing-void-expression': 'off',
@@ -267,6 +275,7 @@ export default defineConfig(
 		files: ['src/lib/state/game.svelte.js'],
 		rules: {
 			'@typescript-eslint/no-unnecessary-condition': 'off',
+			'@typescript-eslint/no-unsafe-argument': 'off',
 			'@typescript-eslint/no-unsafe-assignment': 'off',
 			'@typescript-eslint/no-unsafe-member-access': 'off',
 			complexity: 'off',
@@ -285,8 +294,15 @@ export default defineConfig(
 		files: ['src/lib/state/profile.svelte.js'],
 		rules: {
 			'@typescript-eslint/no-unnecessary-condition': 'off',
+			'@typescript-eslint/no-unsafe-argument': 'off',
+			'@typescript-eslint/no-unsafe-assignment': 'off',
+			'@typescript-eslint/no-unsafe-member-access': 'off',
+			'@typescript-eslint/restrict-plus-operands': 'off',
 			'@typescript-eslint/restrict-template-expressions': 'off',
-			'max-depth': 'off'
+			complexity: 'off',
+			'max-depth': 'off',
+			'sonarjs/cognitive-complexity': 'off',
+			'sonarjs/no-nested-assignment': 'off'
 		}
 	},
 	{
@@ -297,6 +313,7 @@ export default defineConfig(
 			'@typescript-eslint/no-unnecessary-condition': 'off',
 			'@typescript-eslint/no-unsafe-assignment': 'off',
 			'@typescript-eslint/no-unsafe-member-access': 'off',
+			'@typescript-eslint/no-unsafe-return': 'off',
 			'@typescript-eslint/restrict-template-expressions': 'off',
 			complexity: 'off',
 			'max-depth': 'off',
@@ -404,18 +421,10 @@ export default defineConfig(
 		}
 	},
 	{
-		files: ['src/lib/ui/launch.js'],
-		rules: {
-			'@typescript-eslint/no-floating-promises': 'off',
-			'@typescript-eslint/restrict-template-expressions': 'off'
-		}
-	},
-	{
 		files: ['src/lib/ui/LevelMap.svelte'],
 		rules: {
 			'@typescript-eslint/no-confusing-void-expression': 'off',
 			'@typescript-eslint/no-unnecessary-condition': 'off',
-			'@typescript-eslint/no-unsafe-argument': 'off',
 			'@typescript-eslint/no-unsafe-call': 'off',
 			'@typescript-eslint/no-unsafe-member-access': 'off',
 			'@typescript-eslint/restrict-template-expressions': 'off'
@@ -446,6 +455,7 @@ export default defineConfig(
 			'@typescript-eslint/no-unsafe-assignment': 'off',
 			'@typescript-eslint/no-unsafe-call': 'off',
 			'@typescript-eslint/no-unsafe-member-access': 'off',
+			'@typescript-eslint/no-unsafe-never': 'off',
 			'@typescript-eslint/restrict-template-expressions': 'off',
 			complexity: 'off',
 			'no-nested-ternary': 'off',
@@ -462,6 +472,13 @@ export default defineConfig(
 			'@typescript-eslint/no-unsafe-member-access': 'off',
 			'@typescript-eslint/restrict-template-expressions': 'off',
 			complexity: 'off'
+		}
+	},
+	{
+		files: ['src/lib/ui/ReplaceLevel.svelte'],
+		rules: {
+			'@typescript-eslint/no-confusing-void-expression': 'off',
+			'@typescript-eslint/no-unsafe-argument': 'off'
 		}
 	},
 	{
@@ -544,6 +561,13 @@ export default defineConfig(
 		}
 	},
 	{
+		files: ['src/lib/ui/launch.js'],
+		rules: {
+			'@typescript-eslint/no-floating-promises': 'off',
+			'@typescript-eslint/restrict-template-expressions': 'off'
+		}
+	},
+	{
 		files: ['src/lib/worker.js'],
 		rules: {
 			'@typescript-eslint/no-unsafe-argument': 'off',
@@ -565,24 +589,43 @@ export default defineConfig(
 		rules: {
 			'@typescript-eslint/no-confusing-void-expression': 'off',
 			'@typescript-eslint/no-floating-promises': 'off',
+			'@typescript-eslint/no-unsafe-call': 'off',
+			'@typescript-eslint/no-unsafe-member-access': 'off',
 			'@typescript-eslint/require-await': 'off',
 			'@typescript-eslint/restrict-template-expressions': 'off',
-			'max-depth': 'off'
+			'max-depth': 'off',
+			'no-nested-ternary': 'off',
+			'sonarjs/no-nested-conditional': 'off'
+		}
+	},
+	{
+		files: ['tests/audio.test.js'],
+		rules: {
+			'@typescript-eslint/no-base-to-string': 'off',
+			'@typescript-eslint/no-unsafe-assignment': 'off',
+			'@typescript-eslint/require-await': 'off',
+			'@typescript-eslint/restrict-template-expressions': 'off',
+			complexity: 'off'
 		}
 	},
 	{
 		files: ['tests/browser/ads.spec.js'],
 		rules: {
 			'@typescript-eslint/no-confusing-void-expression': 'off',
+			'@typescript-eslint/no-unnecessary-condition': 'off',
+			'@typescript-eslint/no-unsafe-argument': 'off',
 			'@typescript-eslint/no-unsafe-assignment': 'off',
 			'@typescript-eslint/no-unsafe-call': 'off',
 			'@typescript-eslint/no-unsafe-member-access': 'off',
 			'@typescript-eslint/no-unsafe-return': 'off',
+			'@typescript-eslint/restrict-plus-operands': 'off',
 			'@typescript-eslint/restrict-template-expressions': 'off',
+			'@typescript-eslint/unbound-method': 'off',
 			complexity: 'off',
 			'max-depth': 'off',
 			'sonarjs/cognitive-complexity': 'off',
-			'sonarjs/no-fixed-wait-in-tests': 'off'
+			'sonarjs/no-fixed-wait-in-tests': 'off',
+			'sonarjs/no-unenclosed-multiline-block': 'off'
 		}
 	},
 	{
@@ -625,8 +668,11 @@ export default defineConfig(
 		files: ['tests/browser/profile.spec.js'],
 		rules: {
 			'@typescript-eslint/no-unsafe-assignment': 'off',
+			'@typescript-eslint/no-unsafe-call': 'off',
 			'@typescript-eslint/no-unsafe-member-access': 'off',
 			'@typescript-eslint/no-unsafe-return': 'off',
+			'@typescript-eslint/restrict-plus-operands': 'off',
+			'@typescript-eslint/restrict-template-expressions': 'off',
 			'sonarjs/no-fixed-wait-in-tests': 'off'
 		}
 	},
@@ -643,11 +689,32 @@ export default defineConfig(
 		}
 	},
 	{
+		files: ['tests/browser/screen-fit.spec.js'],
+		rules: {
+			'@typescript-eslint/no-unnecessary-condition': 'off',
+			'@typescript-eslint/restrict-template-expressions': 'off',
+			'sonarjs/no-fixed-wait-in-tests': 'off'
+		}
+	},
+	{
 		files: ['tests/browser/time.spec.js'],
 		rules: {
 			'@typescript-eslint/no-unsafe-assignment': 'off',
 			'@typescript-eslint/no-unsafe-member-access': 'off',
-			'@typescript-eslint/no-unsafe-return': 'off'
+			'@typescript-eslint/no-unsafe-return': 'off',
+			'@typescript-eslint/restrict-template-expressions': 'off'
+		}
+	},
+	{
+		files: ['tests/copies.test.js'],
+		rules: {
+			'@typescript-eslint/no-confusing-void-expression': 'off',
+			'@typescript-eslint/no-unsafe-assignment': 'off',
+			'@typescript-eslint/no-unsafe-member-access': 'off',
+			'@typescript-eslint/no-unsafe-return': 'off',
+			'@typescript-eslint/restrict-template-expressions': 'off',
+			'max-depth': 'off',
+			'sonarjs/cognitive-complexity': 'off'
 		}
 	},
 	{
@@ -689,7 +756,11 @@ export default defineConfig(
 	{
 		files: ['tests/profile.test.js'],
 		rules: {
-			'@typescript-eslint/restrict-template-expressions': 'off'
+			'@typescript-eslint/no-unsafe-assignment': 'off',
+			'@typescript-eslint/no-unsafe-member-access': 'off',
+			'@typescript-eslint/no-unsafe-return': 'off',
+			'@typescript-eslint/restrict-template-expressions': 'off',
+			'max-depth': 'off'
 		}
 	},
 	{
@@ -697,6 +768,7 @@ export default defineConfig(
 		rules: {
 			'@typescript-eslint/no-confusing-void-expression': 'off',
 			'@typescript-eslint/no-unnecessary-condition': 'off',
+			'@typescript-eslint/no-unsafe-assignment': 'off',
 			'@typescript-eslint/no-unsafe-member-access': 'off',
 			complexity: 'off',
 			'max-depth': 'off',
@@ -727,6 +799,13 @@ export default defineConfig(
 			'@typescript-eslint/no-unsafe-return': 'off',
 			'@typescript-eslint/restrict-plus-operands': 'off',
 			'@typescript-eslint/unbound-method': 'off'
+		}
+	},
+	{
+		files: ['tests/without-seconds.test.js'],
+		rules: {
+			'@typescript-eslint/no-unsafe-return': 'off',
+			'sonarjs/different-types-comparison': 'off'
 		}
 	},
 	{

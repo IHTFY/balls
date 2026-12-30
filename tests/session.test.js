@@ -23,6 +23,7 @@ import { levelSeed, levelSpec } from '../src/lib/game/levels.js';
 import { MAX_SCORE } from '../src/lib/game/scoring.js';
 import { usefulMoves } from '../src/lib/game/rules.js';
 import { solve } from '../src/lib/game/solver.js';
+import { streakOn } from '../src/lib/game/streak.js';
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -82,6 +83,115 @@ test('a board solved during loading cannot earn the next daily reward', async ()
 	assert.deepEqual(Object.keys(profile.daily.done), []);
 	assert.equal(profile.score, 0);
 	await settle();
+});
+
+/**
+ * Plays the daily on each date in turn, as the device's clock shows it.
+ * @param {import('node:test').TestContext} t
+ * @param {string[]} dates
+ */
+async function playDailies(t, dates) {
+	resetProfile();
+	t.mock.timers.enable({ apis: ['Date'] });
+	const played = [];
+	for (const date of dates) {
+		t.mock.timers.setTime(new Date(`${date}T12:00:00`).getTime());
+		startDaily();
+		await settle();
+		const coins = profile.coins;
+		finish(solveCurrentBoard());
+		played.push({ streak: profile.daily.streak, coins: profile.coins - coins });
+	}
+	return played;
+}
+
+test('a daily on an earlier date keeps the streak, and the days after build on it', async (t) => {
+	const days = ['2026-10-20', '2026-10-21', '2026-10-22'];
+	// The date line crossed eastward, to a date whose daily was never played.
+	const played = await playDailies(t, [...days, '2026-10-19', '2026-10-23', '2026-10-25']);
+	assert.deepEqual(
+		played.map((p) => p.streak),
+		[1, 2, 3, 3, 4, 1]
+	);
+	assert.equal(profile.daily.best, 4);
+});
+
+test('an earlier daily before an unplayed gap keeps the existing streak alive when the date returns', async (t) => {
+	const played = await playDailies(t, ['2026-10-20', '2026-10-21', '2026-10-22', '2026-10-18']);
+	assert.deepEqual(
+		played.map((p) => p.streak),
+		[1, 2, 3, 3]
+	);
+	assert.equal(
+		streakOn(profile.daily, '2026-10-22'),
+		3,
+		'streak stays visible on completed Oct 22'
+	);
+	assert.equal(streakOn(profile.daily, '2026-10-23'), 3, 'streak stays alive on Oct 23');
+
+	t.mock.timers.setTime(new Date('2026-10-23T12:00:00').getTime());
+	startDaily();
+	await settle();
+	finish(solveCurrentBoard());
+	assert.equal(profile.daily.streak, 4);
+	assert.equal(profile.daily.best, 4);
+
+	assert.equal(streakOn(profile.daily, '2026-10-25'), 0, 'streak ends after missing Oct 24');
+	t.mock.timers.setTime(new Date('2026-10-25T12:00:00').getTime());
+	startDaily();
+	await settle();
+	finish(solveCurrentBoard());
+	assert.equal(profile.daily.streak, 1);
+});
+
+test('several earlier dailies, or a streak of 1, keep the finished days up to today', async (t) => {
+	// Two dailies on earlier dates, with October 19 unplayed: October 20 to 23 are 4 in a row.
+	const days = ['2026-10-20', '2026-10-21', '2026-10-22', '2026-10-17', '2026-10-18'];
+	const several = await playDailies(t, [...days, '2026-10-23', '2026-10-25']);
+	assert.deepEqual(
+		several.map((p) => p.streak),
+		[1, 2, 3, 3, 4, 4, 1]
+	);
+	t.mock.timers.reset();
+	const one = await playDailies(t, ['2026-10-22', '2026-10-18', '2026-10-23', '2026-10-25']);
+	assert.deepEqual(
+		one.map((p) => p.streak),
+		[1, 1, 2, 1]
+	);
+});
+
+test('a streak goes on growing once a clock that ran a year ahead is corrected', async (t) => {
+	const days = ['2026-10-20', '2027-10-20', '2026-10-21', '2026-10-22', '2026-10-24'];
+	const played = await playDailies(t, days);
+	assert.deepEqual(
+		played.map((p) => p.streak),
+		// The year ahead breaks the streak as missed days do, and so does the 23rd.
+		[1, 1, 1, 2, 1]
+	);
+});
+
+test('a day already done when it comes, while a clock ran ahead, is not a missed day', async (t) => {
+	const days = ['2026-10-20', '2026-10-23', '2026-10-21', '2026-10-22', '2026-10-24'];
+	const played = await playDailies(t, days);
+	assert.deepEqual(
+		played.map((p) => p.streak),
+		[1, 1, 1, 2, 3]
+	);
+});
+
+test('a date whose daily was already finished adds nothing to the streak again', async (t) => {
+	const days = ['2026-10-20', '2026-10-21'];
+	const played = await playDailies(t, [...days, ...days, '2026-10-22']);
+	assert.deepEqual(
+		played.map((p) => p.streak),
+		[1, 2, 2, 2, 3]
+	);
+	assert.deepEqual(
+		played.slice(2, 4).map((p) => p.coins),
+		[0, 0]
+	);
+	assert.equal(profile.daily.last, '2026-10-22');
+	assert.equal(profile.stats.dailySolved, 3);
 });
 
 test('only the current winning position earns rewards, once per board', async () => {
@@ -635,7 +745,7 @@ test('replaying a resumed Zen game with a damaged seed plays the same puzzle', a
 	save();
 	const colors = () => JSON.stringify(game.start.map((tube) => tube.map((ball) => ball.color)));
 	const original = colors();
-	Object.assign(/** @type {object} */ (profile.saved), { seed: 'x' });
+	Object.assign(/** @type {object} */ (profile.savedZen), { seed: 'x' });
 	startZen('easy');
 	assert.equal(session.loading, false, 'the save resumed');
 	assert.equal(colors(), original);
@@ -666,4 +776,107 @@ test('Blitz points stop at the maximum lifetime score', async (t) => {
 	tick(1);
 	assert.equal(session.blitz.over, true);
 	assert.equal(profile.score, MAX_SCORE);
+});
+
+test('a save triggered by the move event keeps the combo earned on that move and continues it on resume', async () => {
+	// Baseline: uninterrupted play through Mystery level 18.
+	resetProfile();
+	startLevel(18);
+	await settle();
+	const solution = solve(game.colorTubes, game.capacity);
+	assert.equal(solution.status, 'solved');
+	const stopBaseline = game.on((event) => {
+		if (event.type === 'win') finish(event.version);
+	});
+	for (const [from, to] of solution.moves) {
+		game.tap(from);
+		game.tap(to);
+	}
+	stopBaseline();
+	assert.ok(session.result, 'uninterrupted play must produce a result');
+	const uninterruptedCombo = game.bestCombo;
+	const uninterruptedScore = session.result.score;
+	const uninterruptedLines = session.result.lines;
+	assert.ok(uninterruptedCombo >= 2, 'expected a combo in the uninterrupted run');
+
+	// Resumed run: save on move, switch away right before the final move, resume, and finish.
+	resetProfile();
+	startLevel(18);
+	await settle();
+	let savedCombo = 0;
+	let sawWin = false;
+	const stop = game.on((event) => {
+		if (event.type === 'move') {
+			save();
+			if (profile.saved) savedCombo = /** @type {any} */ (profile.saved).game.bestCombo;
+		} else if (event.type === 'win') {
+			sawWin = true;
+			finish(event.version);
+		}
+	});
+	const split = solution.moves.length - 1;
+	for (let i = 0; i < split; i++) {
+		const [from, to] = solution.moves[i];
+		game.tap(from);
+		game.tap(to);
+	}
+	assert.equal(sawWin, false);
+	assert.equal(savedCombo, game.bestCombo, 'move-event save must include the updated bestCombo');
+	const preReloadBest = game.bestCombo;
+
+	startDaily();
+	startLevel(18);
+	assert.equal(session.loading, false, 'the saved level must resume');
+	assert.equal(game.bestCombo, preReloadBest);
+
+	const [lastFrom, lastTo] = solution.moves[split];
+	game.tap(lastFrom);
+	game.tap(lastTo);
+	stop();
+	assert.equal(sawWin, true);
+	assert.ok(
+		!(/** @type {any} */ (profile.saved).game),
+		'finishing the resumed board clears the saved game'
+	);
+	assert.ok(session.result, 'resumed play must produce a result');
+	assert.equal(game.bestCombo, uninterruptedCombo);
+	assert.equal(session.result.score, uninterruptedScore);
+	assert.deepEqual(session.result.lines, uninterruptedLines);
+});
+
+test('older or inconsistent active combo fields fall back cleanly on resume', async () => {
+	resetProfile();
+	startLevel(18);
+	await settle();
+	const solution = solve(game.colorTubes, game.capacity);
+	assert.equal(solution.status, 'solved');
+	for (let i = 0; i < solution.moves.length - 1; i++) {
+		const [from, to] = solution.moves[i];
+		game.tap(from);
+		game.tap(to);
+	}
+	save();
+	const legacy = /** @type {any} */ (profile.saved);
+	const expectedBest = legacy.game.bestCombo;
+	delete legacy.game.combo;
+	delete legacy.game.lastComplete;
+	startDaily();
+	startLevel(18);
+	assert.equal(session.loading, false);
+	assert.equal(game.bestCombo, expectedBest);
+	assert.equal(game.combo, 0);
+
+	// Empty history with forged active combo fields must not seed a streak.
+	resetProfile();
+	startLevel(1);
+	await settle();
+	save();
+	const forged = /** @type {any} */ (profile.saved);
+	forged.game.bestCombo = 1;
+	forged.game.combo = 1;
+	forged.game.lastComplete = 0;
+	startDaily();
+	startLevel(1);
+	assert.equal(session.loading, false);
+	assert.equal(game.combo, 0);
 });

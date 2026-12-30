@@ -13,11 +13,11 @@
 		mapChapters
 	} from '../game/levels.js';
 	import { totalStars } from '../game/profile.js';
-	import { sound } from '../fx/audio.js';
 	import { go } from '../state/nav.svelte.js';
 	import { profile } from '../state/profile.svelte.js';
-	import { hasSave, startLevel } from '../state/session.svelte.js';
+	import { hasSave } from '../state/session.svelte.js';
 	import CoinChip from './CoinChip.svelte';
+	import { openLevel } from './open-level.js';
 
 	const current = $derived(chapterOf(profile.unlocked));
 	// Levels only show for the current and next chapter.
@@ -30,13 +30,6 @@
 	/** @param {number} chapter */
 	const chapterStars = (chapter) =>
 		levelsOf(chapter).reduce((sum, l) => sum + (profile.stars[l] ?? 0), 0);
-
-	/** @param {number} level */
-	function play(level) {
-		sound.tap();
-		startLevel(level);
-		go('play');
-	}
 
 	/** @param {HTMLElement} node */
 	function scrollToCurrent(node) {
@@ -84,7 +77,7 @@
 								<button
 									class="node current"
 									class:boss={spec.boss}
-									onclick={() => play(level)}
+									onclick={() => openLevel(level)}
 									use:scrollToCurrent
 								>
 									<b>{level}</b>
@@ -105,7 +98,7 @@
 									class:boss={spec.boss}
 									class:open
 									disabled={!open}
-									onclick={() => play(level)}
+									onclick={() => openLevel(level)}
 									aria-label="Level {level}{open ? `, ${stars} stars` : ', locked'}"
 								>
 									{#if open}

@@ -1,6 +1,6 @@
 // Sounds and music are recordings of sampled instruments, rendered by scripts/sounds.
 // The effects share one sprite file; sfx-sprite.json says where each one starts.
-import SPRITE from './sfx-sprite.json';
+import SPRITE from './sfx-sprite.json' with { type: 'json' };
 import { KEYS, ballNote, color, completeNote } from './pitch.js';
 
 /** Each file in Ogg Opus, with AAC for browsers that can't decode Opus. */
@@ -49,6 +49,8 @@ let musicBus;
 let sfxOn = true;
 let musicOn = false;
 let appHidden = false;
+// A full-screen ad covers the game.
+let adShowing = false;
 /** @type {Scene} */
 let scene = 'menu';
 let hurry = false;
@@ -77,8 +79,8 @@ function audio() {
 		musicBus.connect(limiter);
 	}
 	// Resuming fails until the first user gesture; the next sound tries again. A
-	// download finishing while the app is hidden mustn't wake it.
-	if (ctx.state === 'suspended' && !appHidden) ctx.resume().catch(() => {});
+	// download finishing while the app is hidden or under an ad mustn't wake it.
+	if (ctx.state === 'suspended' && !appHidden && !adShowing) ctx.resume().catch(() => {});
 	return ctx;
 }
 
@@ -103,7 +105,7 @@ function load(name) {
 					// Try the next format; with none left the sound stays silent.
 				}
 			}
-			buffers.delete(name);
+			if (buffers.get(name) === pending) buffers.delete(name);
 			return null;
 		})();
 		buffers.set(name, pending);
@@ -118,7 +120,8 @@ function load(name) {
  * @param {number} [cents] how far to raise it; it also plays that much faster
  */
 function play(name, at = 0, cents = 0) {
-	if (!sfxOn) return;
+	// Under an ad, a sound would wait and play when the ad closes.
+	if (!sfxOn || adShowing) return;
 	const c = audio();
 	if (!sfxBuffer) {
 		// The first sounds after unlocking may beat the download; they are skipped.
@@ -209,35 +212,75 @@ export function unlockAudio() {
 
 /** @type {{ scene: Scene, source: AudioBufferSourceNode, gain: GainNode } | null} */
 let current = null;
+/** Cleanup callbacks for music sources currently fading out. @type {Set<(stop?: boolean) => void>} */
+const fading = new Set();
 /** Bumped on every change, so a slow download can't start an outdated loop. */
 let generation = 0;
 
+/** @param {Scene | null} [keep] */
+function evictMusic(keep = null) {
+	for (const key of buffers.keys()) {
+		if (key !== 'sfx' && key !== keep) buffers.delete(key);
+	}
+}
+
 function stopCurrent() {
 	if (!current || !ctx) return;
-	const { source, gain } = current;
+	const { scene: oldScene, source, gain } = current;
+	current = null;
+	buffers.delete(oldScene);
+	let cleaned = false;
+	/** @param {boolean} [stop] */
+	const release = (stop = false) => {
+		if (cleaned) return;
+		cleaned = true;
+		fading.delete(release);
+		source.onended = null;
+		if (stop) {
+			try {
+				source.stop();
+			} catch {
+				// The source may already have ended before silencing ran.
+			}
+		}
+		source.disconnect();
+		gain.disconnect();
+		source.buffer = null;
+	};
+	if (ctx.state !== 'running') {
+		release(true);
+		return;
+	}
+	fading.add(release);
+	source.onended = () => release();
 	gain.gain.setTargetAtTime(0, ctx.currentTime, FADE_OUT / 4);
 	source.stop(ctx.currentTime + FADE_OUT);
-	current = null;
 }
 
 async function startScene() {
 	const want = ++generation;
-	if (current?.scene === scene) return;
-	const buffer = await load(scene);
-	if (want !== generation || !musicOn || !buffer || current?.scene === scene) return;
+	const target = scene;
+	if (current?.scene === target) return;
+	const pending = load(target);
+	const buffer = await pending;
+	if (want !== generation || !musicOn || !buffer || current?.scene === target) {
+		if (buffers.get(target) === pending && (!musicOn || scene !== target)) buffers.delete(target);
+		return;
+	}
 	const c = audio();
 	stopCurrent();
 	const source = c.createBufferSource();
 	source.buffer = buffer;
 	source.loop = true;
-	source.loopEnd = LOOP_SECONDS[scene];
+	source.loopEnd = LOOP_SECONDS[target];
 	source.playbackRate.value = hurry ? HURRY_RATE : 1;
 	const gain = c.createGain();
 	gain.gain.setValueAtTime(0, c.currentTime);
 	gain.gain.linearRampToValueAtTime(1, c.currentTime + FADE_IN);
 	source.connect(gain).connect(musicBus);
 	source.start();
-	current = { scene, source, gain };
+	current = { scene: target, source, gain };
+	evictMusic(target);
 }
 
 /** @param {boolean} on */
@@ -247,6 +290,7 @@ export function setMusic(on) {
 	else {
 		generation++;
 		stopCurrent();
+		evictMusic();
 	}
 }
 
@@ -274,8 +318,20 @@ export function setMusicHurry(on) {
 /** Silences everything while the app is hidden. */
 export function suspendAudio(/** @type {boolean} */ hidden) {
 	appHidden = hidden;
+	applySilence();
+}
+
+/** Silences everything under a full-screen ad, even when the player leaves the app and returns. */
+export function silenceForAd(/** @type {boolean} */ showing) {
+	adShowing = showing;
+	applySilence();
+}
+
+function applySilence() {
 	if (!ctx) return;
 	// A failed suspend or resume leaves audio as it was, which is harmless.
-	if (hidden) ctx.suspend().catch(() => {});
-	else if (sfxOn || musicOn) ctx.resume().catch(() => {});
+	if (appHidden || adShowing) {
+		for (const release of [...fading]) release(true);
+		ctx.suspend().catch(() => {});
+	} else if (sfxOn || musicOn) ctx.resume().catch(() => {});
 }
