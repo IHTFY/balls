@@ -82,7 +82,7 @@ const revisions = {
  * newest revision.
  * A revision is the time of the change, so of two copies' saves the one played last wins, and it
  * is always above every revision this copy has seen, even after the device's clock is set back.
- * @param {{ mode: string, attempt?: string, [key: string]: unknown }} saved `attempt` names this play of the
+ * @param {{ mode: string, attempt?: string | undefined, [key: string]: unknown }} saved `attempt` names this play of the
  *   puzzle, from the deal to the win
  * @param {number} [changed] when the player changed the game; 0 for a board just dealt, which
  *   replaces what this copy has seen but not moves another copy made meanwhile

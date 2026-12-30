@@ -13,9 +13,11 @@ registerHooks({
 	load(url, context, nextLoad) {
 		const result = nextLoad(url, context);
 		if (!url.includes('/src/') || !new URL(url).pathname.endsWith('.svelte.js')) return result;
+		const source =
+			typeof result.source === 'string' ? result.source : new TextDecoder().decode(result.source);
 		return {
 			...result,
-			source: compileModule(String(result.source), {
+			source: compileModule(source, {
 				filename: new URL(url).pathname,
 				generate: 'client',
 				dev: false
@@ -29,7 +31,7 @@ const values = new Map();
 Object.defineProperty(globalThis, 'localStorage', {
 	value: {
 		getItem: (/** @type {string} */ key) => values.get(key) ?? null,
-		setItem: (/** @type {string} */ key, /** @type {string} */ value) =>
+		setItem: (/** @type {string} */ key, /** @type {string | number} */ value) =>
 			values.set(key, String(value)),
 		removeItem: (/** @type {string} */ key) => values.delete(key)
 	},
