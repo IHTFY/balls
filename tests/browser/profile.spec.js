@@ -436,6 +436,58 @@ test('a level picked while the last question fades out gets its own question', a
 	await expect(page.getByRole('heading', { name: 'Level 4', exact: true })).toBeVisible();
 });
 
+test('the same level picked from the map while the Replay question fades out starts that level', async ({
+	context
+}) => {
+	const page = await context.newPage();
+	await open(page, { unlocked: 6, stars: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3 } });
+	await page.getByRole('button', { name: /Levels/ }).click();
+	await page.getByRole('button', { name: /^Level 1,/ }).click();
+	await waitForBoard(page);
+	await solveBoard(page);
+	await expect(results(page)).toBeVisible();
+	await expect.poll(async () => (await stored(page)).stats?.solved).toBe(1);
+
+	const other = await context.newPage();
+	await other.goto('/');
+	await other.getByRole('button', { name: /Play.*Level 6/ }).click();
+	await moveOnce(other);
+	await expect.poll(async () => (await stored(other)).saved?.game?.moves).toBe(1);
+	await other.close();
+
+	await results(page).getByRole('button', { name: 'Replay' }).click();
+	const ask = page.getByRole('dialog', { name: 'Level 6 isn’t finished' });
+	await ask.getByRole('button', { name: 'Continue Level 6' }).waitFor();
+	// The steps run in the page, since the fade is shorter than a round trip can take.
+	await page.evaluate(async () => {
+		const frame = () => new Promise((done) => requestAnimationFrame(done));
+		/** @param {RegExp} label */
+		const press = async (label) => {
+			for (let tries = 0; tries < 30; tries++) {
+				const button = [...document.querySelectorAll('button')].find((b) =>
+					label.test(b.getAttribute('aria-label') ?? b.textContent.trim())
+				);
+				if (button) {
+					button.click();
+					return;
+				}
+				await frame();
+			}
+			throw new Error(`No button ${String(label)}`);
+		};
+		await press(/^Continue Level 6$/);
+		await frame();
+		history.back();
+		await press(/^Level 1,/);
+	});
+	const start = ask.getByRole('button', { name: 'Start Level 1' });
+	// The Replay question is gone once a single button is left.
+	await expect(start).toHaveCount(1);
+	await start.click();
+	await waitForBoard(page);
+	await expect(page.getByRole('heading', { name: 'Level 1', exact: true })).toBeVisible();
+});
+
 test('the question about an unfinished level follows what another copy does', async ({ page }) => {
 	await open(page, { unlocked: 7, stars: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3 } });
 	await page.getByRole('button', { name: /Play.*Level 7/ }).click();
