@@ -3,6 +3,26 @@ import { test } from 'node:test';
 
 let fresh = 0;
 
+/** Loads the particle module with no particles in flight. */
+async function loadParticles() {
+	/** @type {unknown} */
+	const loaded = await import(`../src/lib/fx/particles.js?${String(fresh++)}`);
+	return /** @type {typeof import('../src/lib/fx/particles.js')} */ (loaded);
+}
+
+/**
+ * A drawing context with the given methods, where every other one does nothing.
+ * @param {object} methods
+ */
+const fakeContext = (methods) =>
+	new Proxy(methods, {
+		get(target, key) {
+			/** @type {unknown} */
+			const method = Reflect.get(target, key);
+			return method ?? (() => {});
+		}
+	});
+
 /**
  * @param {import('node:test').TestContext} t
  * @param {'confetti' | 'burst'} effect
@@ -17,14 +37,7 @@ async function animate(t, effect, timestamps, started = 0) {
 	/** @type {{ x: number, y: number }[]} */
 	let positions = [];
 	const record = (/** @type {number} */ x, /** @type {number} */ y) => positions.push({ x, y });
-	const context = new Proxy(
-		{ translate: record, arc: record },
-		{
-			get(target, key) {
-				return Reflect.get(target, key) ?? (() => {});
-			}
-		}
-	);
+	const context = fakeContext({ translate: record, arc: record });
 	Object.assign(globalThis, {
 		window: { devicePixelRatio: 1 },
 		innerWidth: 400,
@@ -37,7 +50,7 @@ async function animate(t, effect, timestamps, started = 0) {
 			return 1;
 		}
 	});
-	const particles = await import(`../src/lib/fx/particles.js?${fresh++}`);
+	const particles = await loadParticles();
 	// Only the canvas methods used by particle rendering are needed here.
 	const canvas = /** @type {HTMLCanvasElement} */ (
 		/** @type {unknown} */ ({ getContext: () => context })
@@ -83,9 +96,10 @@ for (const effect of /** @type {const} */ (['confetti', 'burst'])) {
 		assert.equal(slow.length, fast.length);
 		for (let i = 0; i < slow.length; i++) {
 			for (const axis of /** @type {const} */ (['x', 'y'])) {
+				const [at30, at120] = [slow[i][axis], fast[i][axis]];
 				assert.ok(
-					Math.abs(slow[i][axis] - fast[i][axis]) <= 2,
-					`${effect} ${axis} after 500 ms: 30 FPS=${slow[i][axis]}, 120 FPS=${fast[i][axis]}; expected within 2 px`
+					Math.abs(at30 - at120) <= 2,
+					`${effect} ${axis} after 500 ms: 30 FPS=${String(at30)}, 120 FPS=${String(at120)}; expected within 2 px`
 				);
 				assert.ok(Math.abs(normal[i][axis] - fast[i][axis]) <= 2);
 			}
@@ -93,15 +107,15 @@ for (const effect of /** @type {const} */ (['confetti', 'burst'])) {
 	});
 
 	for (const fps of [60, 120, 144]) {
-		test(`${effect} moves every frame at ${fps} FPS with clock jitter`, async (t) => {
+		test(`${effect} moves every frame at ${String(fps)} FPS with clock jitter`, async (t) => {
 			const timestamps = Array.from(
 				{ length: 30 },
 				(_, i) => ((i + 1) * 1000) / fps + (i % 2 ? 0.4 : -0.4)
 			);
 			const frames = await animate(t, effect, timestamps);
 			for (let i = 1; i < frames.length; i++) {
-				assert.notEqual(frames[i][0].x, frames[i - 1][0].x, `frozen frame ${i}`);
-				assert.notEqual(frames[i][0].y, frames[i - 1][0].y, `frozen frame ${i}`);
+				assert.notEqual(frames[i][0].x, frames[i - 1][0].x, `frozen frame ${String(i)}`);
+				assert.notEqual(frames[i][0].y, frames[i - 1][0].y, `frozen frame ${String(i)}`);
 			}
 		});
 	}
@@ -112,8 +126,8 @@ for (const effect of /** @type {const} */ (['confetti', 'burst'])) {
 		for (let frame = 0; frame < paused.length; frame++) {
 			assert.equal(paused[frame].length, capped[frame].length);
 			for (let i = 0; i < paused[frame].length; i++) {
-				for (const axis of /** @type {const} */ (['x', 'y']))
-					assert.ok(Math.abs(paused[frame][i][axis] - capped[frame][i][axis]) < 1e-9);
+				assert.ok(Math.abs(paused[frame][i].x - capped[frame][i].x) < 1e-9);
+				assert.ok(Math.abs(paused[frame][i].y - capped[frame][i].y) < 1e-9);
 			}
 		}
 		assert.notEqual(paused[1][0].x, paused[0][0].x);
@@ -169,7 +183,7 @@ test('the canvas is shown only while particles are flying', async (t) => {
 			return 1;
 		}
 	});
-	const particles = await import(`../src/lib/fx/particles.js?${fresh++}`);
+	const particles = await loadParticles();
 	const context = new Proxy({}, { get: () => () => {} });
 	const canvas = /** @type {HTMLCanvasElement} */ (
 		/** @type {unknown} */ ({ getContext: () => context, hidden: false })
@@ -212,12 +226,9 @@ test('clearing drops every particle in flight and hides the canvas at once', asy
 			return 7;
 		}
 	});
-	const particles = await import(`../src/lib/fx/particles.js?${fresh++}`);
+	const particles = await loadParticles();
 	let drawn = 0;
-	const context = new Proxy(
-		{ fillRect: () => drawn++ },
-		{ get: (target, key) => Reflect.get(target, key) ?? (() => {}) }
-	);
+	const context = fakeContext({ fillRect: () => drawn++ });
 	const canvas = /** @type {HTMLCanvasElement} */ (
 		/** @type {unknown} */ ({ getContext: () => context, hidden: false })
 	);

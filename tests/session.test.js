@@ -30,7 +30,10 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 test('a previous Blitz celebration cannot replace a newly started run', async (t) => {
 	t.mock.timers.enable({ apis: ['setTimeout'] });
 	let random = 0;
-	t.mock.method(Math, 'random', () => (random += 0.1) % 1);
+	t.mock.method(Math, 'random', () => {
+		random += 0.1;
+		return random % 1;
+	});
 	resetProfile();
 	startBlitz();
 	await settle();
@@ -60,6 +63,27 @@ test('a previous Blitz celebration cannot replace a newly started run', async (t
 	assert.equal(game.moves, freshMoves, 'the old run must not erase moves in the new run');
 	assert.equal(session.seed, freshSeed);
 });
+
+/**
+ * @typedef {{ color: number, hidden: boolean }} SavedBall
+ * @typedef {{ start: SavedBall[][], tubes: SavedBall[][], bestCombo: number, combo?: number, lastComplete?: number }} SavedBoard
+ */
+
+/** The board in the level's saved game, itself and not a copy, so a test can damage it. */
+function savedBoard() {
+	const save = /** @type {{ game?: SavedBoard } | null} */ (/** @type {unknown} */ (profile.saved));
+	assert.ok(save?.game, 'a level is saved');
+	return save.game;
+}
+
+/** Forges the level's saved game so that every ball in the board and its start is covered. */
+function coverSavedBalls() {
+	const { start, tubes } = savedBoard();
+	for (const ball of [start, tubes].flat(2)) ball.hidden = true;
+}
+
+/** What the finished game paid. */
+const rewards = () => ({ score: session.result?.score, coins: session.result?.coins });
 
 function solveCurrentBoard() {
 	const solution = solve(game.colorTubes, game.capacity);
@@ -207,7 +231,7 @@ test('only the current winning position earns rewards, once per board', async ()
 	finish(version);
 	assert.equal(profile.stats.solved, 1);
 	assert.equal(session.result?.mode, 'level');
-	assert.equal(session.result?.title, 'Level 2');
+	assert.equal(session.result.title, 'Level 2');
 	const score = profile.score;
 	finish(version);
 	assert.equal(profile.stats.solved, 1);
@@ -233,7 +257,7 @@ test('a resumed board can still earn its own reward', async () => {
 	assert.equal(profile.stats.solved, 1);
 	assert.equal(session.result?.title, 'Level 1');
 	await settle();
-	assert.equal(session.result?.title, 'Level 1');
+	assert.equal(session.result.title, 'Level 1');
 });
 
 test('a hint that arrives after leaving the board is not charged or shown', async () => {
@@ -452,12 +476,12 @@ test('an intact saved game keeps its own seed', async () => {
 test('a saved boss or mystery flag does not change the rewards of an ordinary level', async () => {
 	await resumeDamagedSave({});
 	finish(solveCurrentBoard());
-	const honest = { score: session.result?.score, coins: session.result?.coins };
+	const honest = rewards();
 	await resumeDamagedSave({ boss: true, mystery: true });
 	assert.equal(session.boss, false);
 	assert.equal(session.mystery, false);
 	finish(solveCurrentBoard());
-	assert.deepEqual({ score: session.result?.score, coins: session.result?.coins }, honest);
+	assert.deepEqual(rewards(), honest);
 	assert.equal(profile.stats.bossesBeaten, 0);
 	assert.equal(profile.stats.mysterySolved, 0);
 });
@@ -465,7 +489,7 @@ test('a saved boss or mystery flag does not change the rewards of an ordinary le
 test('hidden balls in a saved board do not make an ordinary level a Mystery', async () => {
 	await resumeDamagedSave({});
 	finish(solveCurrentBoard());
-	const honest = { score: session.result?.score, coins: session.result?.coins };
+	const honest = rewards();
 	resetProfile();
 	profile.score = 12345;
 	startLevel(1);
@@ -475,9 +499,7 @@ test('hidden balls in a saved board do not make an ordinary level a Mystery', as
 	game.tap(to);
 	save();
 	// A forged flag on a board that otherwise stays valid.
-	const saved = /** @type {any} */ (profile.saved);
-	for (const tubes of [saved.game.start, saved.game.tubes])
-		for (const tube of tubes) for (const ball of tube) ball.hidden = true;
+	coverSavedBalls();
 	startLevel(2);
 	startLevel(1);
 	assert.equal(session.loading, false, 'the save resumed');
@@ -485,7 +507,7 @@ test('hidden balls in a saved board do not make an ordinary level a Mystery', as
 	assert.equal(game.hasHidden, false, 'every ball is in view');
 	assert.ok(game.start.flat().every((ball) => !ball.hidden));
 	finish(solveCurrentBoard());
-	assert.deepEqual({ score: session.result?.score, coins: session.result?.coins }, honest);
+	assert.deepEqual(rewards(), honest);
 	assert.equal(profile.stats.mysterySolved, 0);
 });
 
@@ -500,9 +522,7 @@ test('a Mystery save that covers more balls than play can resumes with only thos
 	save();
 	const played = JSON.stringify(game.snapshot());
 	// A forged save that covers every ball, tops included, in the board and its start.
-	const saved = /** @type {any} */ (profile.saved);
-	for (const tubes of [saved.game.start, saved.game.tubes])
-		for (const tube of tubes) for (const ball of tube) ball.hidden = true;
+	coverSavedBalls();
 	startLevel(2);
 	startLevel(18);
 	assert.equal(session.loading, false, 'the save resumed');
@@ -685,22 +705,48 @@ test('a saved level whose board is not the level starts the level fresh', async 
 	assert.equal(session.loading, false);
 	assert.equal(game.tubes.length, 3);
 	assert.ok(usefulMoves(game.colorTubes, game.capacity).length > 0);
-	assert.equal(
-		/** @type {any} */ (profile.saved)?.game.start.length,
-		3,
-		'the fresh board replaced the damaged save'
-	);
+	assert.equal(savedBoard().start.length, 3, 'the fresh board replaced the damaged save');
 });
 
 /** @type {[string, () => void][]} */
 const puzzles = [
-	['an early level', () => startLevel(1)],
-	['a boss level', () => startLevel(10)],
-	['a Mystery level', () => startLevel(18)],
-	['a level with taller tubes', () => startLevel(31)],
-	['a level with one empty tube', () => startLevel(46)],
+	[
+		'an early level',
+		() => {
+			startLevel(1);
+		}
+	],
+	[
+		'a boss level',
+		() => {
+			startLevel(10);
+		}
+	],
+	[
+		'a Mystery level',
+		() => {
+			startLevel(18);
+		}
+	],
+	[
+		'a level with taller tubes',
+		() => {
+			startLevel(31);
+		}
+	],
+	[
+		'a level with one empty tube',
+		() => {
+			startLevel(46);
+		}
+	],
 	['a Sunday Daily Challenge', startDaily],
-	['a Zen game', () => startZen('expert')]
+	[
+		'a Zen game',
+		() => {
+			startZen('expert');
+		}
+	]
 ];
 
 for (const [name, start] of puzzles) {
@@ -808,7 +854,7 @@ test('a save triggered by the move event keeps the combo earned on that move and
 	const stop = game.on((event) => {
 		if (event.type === 'move') {
 			save();
-			if (profile.saved) savedCombo = /** @type {any} */ (profile.saved).game.bestCombo;
+			if (profile.saved) savedCombo = savedBoard().bestCombo;
 		} else if (event.type === 'win') {
 			sawWin = true;
 			finish(event.version);
@@ -856,10 +902,10 @@ test('older or inconsistent active combo fields fall back cleanly on resume', as
 		game.tap(to);
 	}
 	save();
-	const legacy = /** @type {any} */ (profile.saved);
-	const expectedBest = legacy.game.bestCombo;
-	delete legacy.game.combo;
-	delete legacy.game.lastComplete;
+	const legacy = savedBoard();
+	const expectedBest = legacy.bestCombo;
+	delete legacy.combo;
+	delete legacy.lastComplete;
 	startDaily();
 	startLevel(18);
 	assert.equal(session.loading, false);
@@ -871,10 +917,10 @@ test('older or inconsistent active combo fields fall back cleanly on resume', as
 	startLevel(1);
 	await settle();
 	save();
-	const forged = /** @type {any} */ (profile.saved);
-	forged.game.bestCombo = 1;
-	forged.game.combo = 1;
-	forged.game.lastComplete = 0;
+	const forged = savedBoard();
+	forged.bestCombo = 1;
+	forged.combo = 1;
+	forged.lastComplete = 0;
 	startDaily();
 	startLevel(1);
 	assert.equal(session.loading, false);
