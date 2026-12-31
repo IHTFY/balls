@@ -35,12 +35,15 @@
 	<p>
 		Starting {#if same}over{:else}Level {picked}{/if} clears your progress in Level {unfinished}.
 	</p>
-	<div class="choices">
-		<button class="primary" onclick={() => play(unfinished)}>Continue Level {unfinished}</button>
-		<button class="secondary" onclick={() => play(picked, replaying)}
-			>{#if same}Start over{:else}Start Level {picked}{/if}</button
-		>
-	</div>
+	<!-- New buttons for each level asked about, so a press begun on one question can't answer the next. -->
+	{#key unfinished}
+		<div class="choices">
+			<button class="primary" onclick={() => play(unfinished)}>Continue Level {unfinished}</button>
+			<button class="secondary" onclick={() => play(picked, replaying)}
+				>{#if same}Start over{:else}Start Level {picked}{/if}</button
+			>
+		</div>
+	{/key}
 </Modal>
 
 <style>

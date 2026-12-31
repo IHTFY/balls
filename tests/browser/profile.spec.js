@@ -413,6 +413,29 @@ for (const answer of ['Continue Level 1', 'Start over'])
 		await expect.poll(async () => (await stored(page)).saved.game.moves).toBe(kept ? 1 : 0);
 	});
 
+test('a level picked while the last question fades out gets its own question', async ({ page }) => {
+	await open(page, { unlocked: 6, stars: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3 } });
+	await page.getByRole('button', { name: /Play.*Level 6/ }).click();
+	await moveOnce(page);
+	await page.getByRole('button', { name: 'Home' }).click();
+	await page.getByRole('button', { name: /Levels/ }).click();
+	const level4 = await page.getByRole('button', { name: /^Level 4,/ }).elementHandle();
+	await page.getByRole('button', { name: /^Level 3,/ }).click();
+	await expect(page.getByRole('button', { name: 'Start Level 3' })).toBeVisible();
+	// Both clicks run in the page, since the fade is shorter than a round trip can take.
+	await page.evaluate(async (tile) => {
+		/** @type {HTMLElement | null} */ (
+			document.querySelector('[role="dialog"] [aria-label="Close"]')
+		)?.click();
+		await new Promise((done) => requestAnimationFrame(done));
+		/** @type {HTMLElement} */ (tile).click();
+	}, level4);
+	await expect(page.getByRole('button', { name: 'Start Level 3' })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Start Level 4' }).click();
+	await waitForBoard(page);
+	await expect(page.getByRole('heading', { name: 'Level 4', exact: true })).toBeVisible();
+});
+
 test('the question about an unfinished level follows what another copy does', async ({ page }) => {
 	await open(page, { unlocked: 7, stars: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3 } });
 	await page.getByRole('button', { name: /Play.*Level 7/ }).click();
@@ -440,8 +463,23 @@ test('the question about an unfinished level follows what another copy does', as
 		}, change);
 		await other.close();
 	};
-	await saveElsewhere({ level: 5 });
+	// Space goes down while the question is about Level 7 and up once it is about Level 5.
+	await page.getByRole('button', { name: 'Start Level 3' }).focus();
+	await page.keyboard.down('Space');
+	await page.evaluate(() => {
+		const key = 'balls.profile.v1';
+		const profile = JSON.parse(localStorage.getItem(key) ?? '{}');
+		profile.saved = { ...profile.saved, level: 5, revision: profile.saved.revision + 1000 };
+		const newValue = JSON.stringify(profile);
+		localStorage.setItem(key, newValue);
+		// Told here, since opening another tab would take the held key's focus away.
+		window.dispatchEvent(new StorageEvent('storage', { key, newValue, storageArea: localStorage }));
+	});
 	const ask = page.getByRole('dialog', { name: 'Level 5 isn’t finished' });
+	await expect(ask).toBeVisible();
+	await page.keyboard.up('Space');
+	// Starting a level leaves the map at once, while the question would still be fading out.
+	await expect(page.getByRole('button', { name: /^Level 4,/ })).toBeVisible({ timeout: 1 });
 	await expect(ask).toBeVisible();
 	await expect(ask.getByRole('button', { name: 'Continue Level 5' })).toBeVisible();
 	await saveElsewhere({ game: undefined });
