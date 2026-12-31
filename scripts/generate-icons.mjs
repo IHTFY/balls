@@ -4,21 +4,24 @@ import { writeFile } from 'node:fs/promises';
 
 const out = new URL('../public/icons/', import.meta.url);
 
+/** @type {[color: string, y: number][]} */
+const balls = [
+	['#ff3b47', 370],
+	['#2f7bff', 258],
+	['#ffd51f', 146]
+];
+
 /** A glass tube holding three glossy balls, scaled about the center. */
 const art = (/** @type {number} */ scale) => `
-	<g transform="translate(256 262) scale(${scale}) translate(-256 -256)">
+	<g transform="translate(256 262) scale(${String(scale)}) translate(-256 -256)">
 		<rect x="176" y="70" width="160" height="380" rx="80" fill="rgb(200 225 255 / 0.12)" stroke="rgb(210 232 255 / 0.85)" stroke-width="14"/>
 		<rect x="160" y="58" width="192" height="28" rx="14" fill="rgb(210 232 255 / 0.9)"/>
-		${[
-			['#ff3b47', 370],
-			['#2f7bff', 258],
-			['#ffd51f', 146]
-		]
+		${balls
 			.map(
 				([color, y]) => `
-		<circle cx="256" cy="${y}" r="52" fill="${color}"/>
-		<circle cx="256" cy="${y}" r="52" fill="url(#shade)"/>
-		<ellipse cx="238" cy="${Number(y) - 20}" rx="22" ry="14" fill="#fff" opacity="0.7"/>`
+		<circle cx="256" cy="${String(y)}" r="52" fill="${color}"/>
+		<circle cx="256" cy="${String(y)}" r="52" fill="url(#shade)"/>
+		<ellipse cx="238" cy="${String(y - 20)}" rx="22" ry="14" fill="#fff" opacity="0.7"/>`
 			)
 			.join('')}
 	</g>`;
@@ -39,9 +42,9 @@ const svg = (/** @type {number} */ scale, /** @type {number} */ radius) =>
 			<stop offset="0" stop-color="#fff" stop-opacity="0.35"/><stop offset="0.5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.4"/>
 		</radialGradient>
 	</defs>
-	<rect width="512" height="512" rx="${radius}" fill="url(#bg)"/>
-	<rect width="512" height="512" rx="${radius}" fill="url(#teal)"/>
-	<rect width="512" height="512" rx="${radius}" fill="url(#violet)"/>${art(scale)}
+	<rect width="512" height="512" rx="${String(radius)}" fill="url(#bg)"/>
+	<rect width="512" height="512" rx="${String(radius)}" fill="url(#teal)"/>
+	<rect width="512" height="512" rx="${String(radius)}" fill="url(#violet)"/>${art(scale)}
 </svg>
 `;
 
@@ -50,6 +53,7 @@ const any = svg(1, 0);
 const maskable = svg(0.72, 0);
 const rounded = svg(1, 112);
 
+/** @type {[name: string, source: string, size: number][]} */
 const png = [
 	['icon-192.png', any, 192],
 	['icon-512.png', any, 512],
@@ -61,11 +65,11 @@ const png = [
 const browser = await chromium.launch();
 const page = await browser.newPage();
 for (const [name, source, size] of png) {
-	await page.setViewportSize({ width: Number(size), height: Number(size) });
+	await page.setViewportSize({ width: size, height: size });
 	await page.setContent(
-		`<style>html,body{margin:0;background:transparent}svg{display:block;width:${size}px;height:${size}px}</style>${source}`
+		`<style>html,body{margin:0;background:transparent}svg{display:block;width:${String(size)}px;height:${String(size)}px}</style>${source}`
 	);
-	await writeFile(new URL(String(name), out), await page.screenshot({ omitBackground: true }));
+	await writeFile(new URL(name, out), await page.screenshot({ omitBackground: true }));
 }
 await browser.close();
 await writeFile(new URL('icon.svg', out), rounded);

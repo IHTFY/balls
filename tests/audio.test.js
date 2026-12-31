@@ -18,6 +18,38 @@ function assetName(url) {
 }
 
 /**
+ * @typedef {{
+ *   buffer: { name: string } | null,
+ *   loop: boolean,
+ *   loopEnd: number,
+ *   playbackRate: { value: number, targets: [number, number, number][], setTargetAtTime: (value: number, at: number, tc: number) => void },
+ *   detune: { value: number },
+ *   onended: (() => void) | null,
+ *   started: boolean,
+ *   stopCalls: (number | undefined)[],
+ *   disconnected: boolean,
+ *   gain: FakeGain | null
+ * }} FakeSource
+ * @typedef {{
+ *   gain: { value: number, setValueAtTime: () => void, linearRampToValueAtTime: () => void, setTargetAtTime: () => void },
+ *   disconnected: boolean
+ * }} FakeGain
+ */
+
+/**
+ * Asserts that a source has let go of its buffer and left the audio graph.
+ * @param {FakeSource} source
+ */
+function assertReleased(source) {
+	assert.equal(source.disconnected, true);
+	assert.equal(source.gain?.disconnected, true);
+	assert.equal(source.buffer, null);
+}
+
+/** The name of the audio a source is playing. */
+const playing = (/** @type {FakeSource} */ source) => source.buffer?.name;
+
+/**
  * Installs a controllable Web Audio + fetch environment and loads a fresh audio module.
  * @param {import('node:test').TestContext} t
  * @param {{ initialState?: AudioContextState, deferred?: Map<string, PromiseWithResolvers<void>> }} [options]
@@ -26,25 +58,6 @@ async function setupAudio(t, options = {}) {
 	const prevAudio = globalThis.Audio;
 	const prevAudioContext = globalThis.AudioContext;
 	const prevFetch = globalThis.fetch;
-
-	/**
-	 * @typedef {{
-	 *   buffer: { name: string } | null,
-	 *   loop: boolean,
-	 *   loopEnd: number,
-	 *   playbackRate: { value: number, targets: [number, number, number][], setTargetAtTime: (value: number, at: number, tc: number) => void },
-	 *   detune: { value: number },
-	 *   onended: (() => void) | null,
-	 *   started: boolean,
-	 *   stopCalls: (number | undefined)[],
-	 *   disconnected: boolean,
-	 *   gain: FakeGain | null
-	 * }} FakeSource
-	 * @typedef {{
-	 *   gain: { value: number, setValueAtTime: () => void, linearRampToValueAtTime: () => void, setTargetAtTime: () => void },
-	 *   disconnected: boolean
-	 * }} FakeGain
-	 */
 
 	/** @type {string[]} */
 	const fetched = [];
@@ -141,23 +154,25 @@ async function setupAudio(t, options = {}) {
 			return node;
 		}
 		/** @param {ArrayBuffer} data */
-		async decodeAudioData(data) {
+		decodeAudioData(data) {
 			const name = new TextDecoder().decode(data);
-			return { name };
+			return Promise.resolve({ name });
 		}
-		async suspend() {
+		suspend() {
 			suspendCalls++;
 			ctxState.state = 'suspended';
+			return Promise.resolve();
 		}
-		async resume() {
+		resume() {
 			resumeCalls++;
 			ctxState.state = 'running';
+			return Promise.resolve();
 		}
 	}
 
 	/** @param {string | URL | Request} input */
 	const fakeFetch = async (input) => {
-		const url = String(input);
+		const url = input instanceof Request ? input.url : String(input);
 		const name = assetName(url);
 		fetched.push(name);
 		const gate = options.deferred?.get(name);
@@ -168,8 +183,8 @@ async function setupAudio(t, options = {}) {
 		const bytes = new TextEncoder().encode(name);
 		return {
 			ok: true,
-			arrayBuffer: async () =>
-				bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+			arrayBuffer: () =>
+				Promise.resolve(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength))
 		};
 	};
 
@@ -186,8 +201,9 @@ async function setupAudio(t, options = {}) {
 		});
 	});
 
-	/** @type {typeof import('../src/lib/fx/audio.js')} */
-	const mod = await import(`../src/lib/fx/audio.js?${fresh++}`);
+	/** @type {unknown} */
+	const loaded = await import(`../src/lib/fx/audio.js?${String(fresh++)}`);
+	const mod = /** @type {typeof import('../src/lib/fx/audio.js')} */ (loaded);
 	return {
 		mod,
 		fetched,
@@ -210,7 +226,7 @@ test('switching scenes evicts previous music buffers, cleans up onended, and kee
 	await flush();
 	assert.deepEqual(fetched, ['sfx', 'menu']);
 	const menuSource = sources[0];
-	assert.equal(menuSource.buffer?.name, 'menu');
+	assert.equal(playing(menuSource), 'menu');
 	assert.equal(menuSource.loop, true);
 	assert.equal(menuSource.loopEnd, (32 * 4 * 60) / 100);
 
@@ -223,26 +239,22 @@ test('switching scenes evicts previous music buffers, cleans up onended, and kee
 	await flush();
 	assert.deepEqual(fetched, ['sfx', 'menu', 'play']);
 	const playSource = sources[1];
-	assert.equal(playSource.buffer?.name, 'play');
+	assert.equal(playing(playSource), 'play');
 	assert.equal(playSource.loopEnd, (32 * 4 * 60) / 90);
 	assert.equal(menuSource.stopCalls.length, 1);
 	assert.equal(typeof menuSource.onended, 'function');
 	menuSource.onended?.();
-	assert.equal(menuSource.disconnected, true);
-	assert.equal(menuSource.gain?.disconnected, true);
-	assert.equal(menuSource.buffer, null);
+	assertReleased(menuSource);
 	assert.equal(menuSource.onended, null);
 
 	mod.setMusicScene('blitz');
 	await flush();
 	assert.deepEqual(fetched, ['sfx', 'menu', 'play', 'blitz']);
 	const blitzSource = sources[2];
-	assert.equal(blitzSource.buffer?.name, 'blitz');
+	assert.equal(playing(blitzSource), 'blitz');
 	assert.equal(blitzSource.loopEnd, (32 * 4 * 60) / 128);
 	playSource.onended?.();
-	assert.equal(playSource.disconnected, true);
-	assert.equal(playSource.gain?.disconnected, true);
-	assert.equal(playSource.buffer, null);
+	assertReleased(playSource);
 
 	// Switching back to menu fetches it again because it was evicted on transition.
 	mod.setMusicScene('menu');
@@ -251,7 +263,7 @@ test('switching scenes evicts previous music buffers, cleans up onended, and kee
 
 	// Sound effects remain cached across music transitions and never refetch.
 	mod.sound.tap();
-	assert.equal(sources[sources.length - 1].buffer?.name, 'sfx');
+	assert.equal(playing(sources[sources.length - 1]), 'sfx');
 	assert.equal(fetched.filter((name) => name === 'sfx').length, 1);
 });
 
@@ -265,13 +277,11 @@ test('setMusic(false) evicts the active scene and releases immediately when susp
 	assert.equal(ctxState.state, 'suspended');
 	assert.deepEqual(fetched, ['menu']);
 	const menuSource = sources[0];
-	assert.equal(menuSource.buffer?.name, 'menu');
+	assert.equal(playing(menuSource), 'menu');
 
 	mod.setMusic(false);
 	assert.equal(menuSource.stopCalls.length, 1);
-	assert.equal(menuSource.disconnected, true);
-	assert.equal(menuSource.gain?.disconnected, true);
-	assert.equal(menuSource.buffer, null);
+	assertReleased(menuSource);
 	assert.equal(menuSource.onended, null);
 
 	// Turning music back on refetches because setMusic(false) evicted menu.
@@ -296,9 +306,7 @@ test('silencing for an ad or hiding flushes fading sources and preserves silence
 	mod.silenceForAd(true);
 	assert.equal(ctxState.state, 'suspended');
 	assert.equal(counts().suspendCalls, 1);
-	assert.equal(menuSource.disconnected, true);
-	assert.equal(menuSource.gain?.disconnected, true);
-	assert.equal(menuSource.buffer, null);
+	assertReleased(menuSource);
 	assert.equal(menuSource.onended, null);
 
 	// Hiding while an ad is up keeps audio suspended even after the ad closes.
@@ -312,7 +320,9 @@ test('silencing for an ad or hiding flushes fading sources and preserves silence
 });
 
 test('switching scenes or disabling music mid-decode does not retain the cancelled buffer', async (t) => {
+	/** @type {PromiseWithResolvers<void>} */
 	const menuGate = Promise.withResolvers();
+	/** @type {PromiseWithResolvers<void>} */
 	const blitzGate = Promise.withResolvers();
 	const { mod, fetched, sources } = await setupAudio(t, {
 		deferred: new Map([
@@ -331,24 +341,24 @@ test('switching scenes or disabling music mid-decode does not retain the cancell
 	await flush();
 	assert.deepEqual(fetched, ['menu', 'play']);
 	assert.equal(sources.length, 1);
-	assert.equal(sources[0].buffer?.name, 'play');
+	assert.equal(playing(sources[0]), 'play');
 
 	// Resolve the superseded menu download; it must not start or stay cached.
-	menuGate.resolve(undefined);
+	menuGate.resolve();
 	await flush();
 	assert.equal(sources.length, 1);
 
 	mod.setMusicScene('menu');
 	await flush();
 	assert.deepEqual(fetched, ['menu', 'play', 'menu']);
-	assert.equal(sources[1].buffer?.name, 'menu');
+	assert.equal(playing(sources[1]), 'menu');
 
 	// Start blitz, then turn music off before blitz resolves.
 	mod.setMusicScene('blitz');
 	await flush();
 	assert.deepEqual(fetched, ['menu', 'play', 'menu', 'blitz']);
 	mod.setMusic(false);
-	blitzGate.resolve(undefined);
+	blitzGate.resolve();
 	await flush();
 
 	mod.setMusic(true);

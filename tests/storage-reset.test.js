@@ -13,7 +13,11 @@ Object.defineProperty(globalThis, 'location', {
 const { game, startLevel, finish } = await import('../src/lib/state/session.svelte.js');
 const { profile, persist } = await import('../src/lib/state/profile.svelte.js');
 
-const saved = () => JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
+function saved() {
+	/** @type {unknown} */
+	const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
+	return /** @type {ReturnType<typeof defaultProfile>} */ (stored);
+}
 
 test('a board opened before a reset in another copy cannot bring progress back', async () => {
 	profile.stars[1] = 3;

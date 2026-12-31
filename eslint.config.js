@@ -108,12 +108,6 @@ export default defineConfig(
 	// Existing strict-lint exceptions, tracked in #93 (71 files, 1749 violations): listed by file
 	// with only the rules each breaks.
 	{
-		files: ['scripts/generate-icons.mjs'],
-		rules: {
-			'@typescript-eslint/restrict-template-expressions': 'off'
-		}
-	},
-	{
 		files: ['src/App.svelte'],
 		rules: {
 			'@typescript-eslint/no-confusing-void-expression': 'off',
@@ -599,16 +593,6 @@ export default defineConfig(
 		}
 	},
 	{
-		files: ['tests/audio.test.js'],
-		rules: {
-			'@typescript-eslint/no-base-to-string': 'off',
-			'@typescript-eslint/no-unsafe-assignment': 'off',
-			'@typescript-eslint/require-await': 'off',
-			'@typescript-eslint/restrict-template-expressions': 'off',
-			complexity: 'off'
-		}
-	},
-	{
 		files: ['tests/browser/ads.spec.js'],
 		rules: {
 			'@typescript-eslint/no-confusing-void-expression': 'off',
@@ -718,79 +702,6 @@ export default defineConfig(
 		}
 	},
 	{
-		files: ['tests/csp.test.js'],
-		rules: {
-			'sonarjs/prefer-regexp-exec': 'off'
-		}
-	},
-	{
-		files: ['tests/layout.test.js'],
-		rules: {
-			'@typescript-eslint/restrict-template-expressions': 'off',
-			complexity: 'off',
-			'max-depth': 'off',
-			'sonarjs/cognitive-complexity': 'off'
-		}
-	},
-	{
-		files: ['tests/logic.test.js'],
-		rules: {
-			'@typescript-eslint/no-unnecessary-condition': 'off',
-			'@typescript-eslint/restrict-template-expressions': 'off',
-			complexity: 'off',
-			'max-depth': 'off',
-			'sonarjs/cognitive-complexity': 'off'
-		}
-	},
-	{
-		files: ['tests/particles.test.js'],
-		rules: {
-			'@typescript-eslint/no-unsafe-assignment': 'off',
-			'@typescript-eslint/no-unsafe-call': 'off',
-			'@typescript-eslint/no-unsafe-member-access': 'off',
-			'@typescript-eslint/no-unsafe-return': 'off',
-			'@typescript-eslint/restrict-template-expressions': 'off',
-			'max-depth': 'off'
-		}
-	},
-	{
-		files: ['tests/profile.test.js'],
-		rules: {
-			'@typescript-eslint/no-unsafe-assignment': 'off',
-			'@typescript-eslint/no-unsafe-member-access': 'off',
-			'@typescript-eslint/no-unsafe-return': 'off',
-			'@typescript-eslint/restrict-template-expressions': 'off',
-			'max-depth': 'off'
-		}
-	},
-	{
-		files: ['tests/session.test.js'],
-		rules: {
-			'@typescript-eslint/no-confusing-void-expression': 'off',
-			'@typescript-eslint/no-unnecessary-condition': 'off',
-			'@typescript-eslint/no-unsafe-assignment': 'off',
-			'@typescript-eslint/no-unsafe-member-access': 'off',
-			complexity: 'off',
-			'max-depth': 'off',
-			'sonarjs/no-nested-assignment': 'off'
-		}
-	},
-	{
-		files: ['tests/sound.test.js'],
-		rules: {
-			'@typescript-eslint/no-unsafe-assignment': 'off',
-			'@typescript-eslint/restrict-template-expressions': 'off',
-			'max-depth': 'off'
-		}
-	},
-	{
-		files: ['tests/storage-reset.test.js'],
-		rules: {
-			'@typescript-eslint/no-unsafe-member-access': 'off',
-			'@typescript-eslint/no-unsafe-return': 'off'
-		}
-	},
-	{
 		files: ['tests/storage.test.js'],
 		rules: {
 			'@typescript-eslint/no-confusing-void-expression': 'off',
@@ -799,19 +710,6 @@ export default defineConfig(
 			'@typescript-eslint/no-unsafe-return': 'off',
 			'@typescript-eslint/restrict-plus-operands': 'off',
 			'@typescript-eslint/unbound-method': 'off'
-		}
-	},
-	{
-		files: ['tests/without-seconds.test.js'],
-		rules: {
-			'@typescript-eslint/no-unsafe-return': 'off',
-			'sonarjs/different-types-comparison': 'off'
-		}
-	},
-	{
-		files: ['vite.config.js'],
-		rules: {
-			'sonarjs/no-alphabetical-sort': 'off'
 		}
 	}
 );

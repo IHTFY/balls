@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { KEYS, ballNote, completeNote } from '../src/lib/fx/pitch.js';
 import { pulses, schedule } from '../src/lib/fx/haptics.js';
 
+/** @type {unknown} */
 const SPRITE = JSON.parse(
 	readFileSync(new URL('../src/lib/fx/sfx-sprite.json', import.meta.url), 'utf8')
 );
@@ -21,27 +22,24 @@ const SONGS = /** @type {const} */ ({
 // completions as arpeggios with roots up C major from C5.
 /** @param {{ name: string, cents: number }} note @param {number} keyCents */
 function pitch({ name, cents }, keyCents) {
-	assert.ok(name in SPRITE, name);
+	assert.ok(name in /** @type {object} */ (SPRITE), name);
 	const n = Number(name.replace(/^\D+/, ''));
 	const base = name.startsWith('complete') || name.startsWith('chime') ? 72 : 60;
 	return base + degree(MAJOR, n) + (cents + keyCents) / 100;
 }
 
-test('picks and drops play the step of the music’s scale they are given', () => {
-	for (const [scene, [tonic, scale]] of Object.entries(SONGS)) {
-		const key = KEYS[/** @type {keyof typeof KEYS} */ (scene)];
-		for (let step = 0; step < 20; step++) {
-			for (const kind of /** @type {const} */ (['pick', 'drop'])) {
+for (const kind of /** @type {const} */ (['pick', 'drop'])) {
+	test(`a ${kind} plays the step of the music’s scale it is given`, () => {
+		for (const [scene, [tonic, scale]] of Object.entries(SONGS)) {
+			const key = KEYS[/** @type {keyof typeof KEYS} */ (scene)];
+			for (let step = 0; step < 20; step++) {
 				const note = ballNote(kind, key.tonic + step);
-				assert.equal(
-					pitch(note, key.cents),
-					tonic + degree(scale, step),
-					`${scene} ${kind} ${step}`
-				);
+				const label = `${scene} ${String(step)}`;
+				assert.equal(pitch(note, key.cents), tonic + degree(scale, step), label);
 			}
 		}
-	}
-});
+	});
+}
 
 test('combos climb the music’s scale a step each, from its tonic, up to x10', () => {
 	for (const [scene, [tonic, scale]] of Object.entries(SONGS)) {
@@ -55,7 +53,11 @@ test('combos climb the music’s scale a step each, from its tonic, up to x10', 
 			return pitch(note, key.cents);
 		};
 		for (let combo = 1; combo <= 10; combo++)
-			assert.equal(root(combo), tonic + 12 + degree(scale, combo - 1), `${scene} x${combo}`);
+			assert.equal(
+				root(combo),
+				tonic + 12 + degree(scale, combo - 1),
+				`${scene} x${String(combo)}`
+			);
 		assert.equal(root(25), root(10));
 		assert.equal(root(0), root(1));
 	}

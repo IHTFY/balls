@@ -16,6 +16,7 @@ function forbidSecondsRead(target, reads) {
 		get(obj, prop, receiver) {
 			if (prop === 'seconds') throw new Error('seconds property was read');
 			if (typeof prop === 'string') reads.push(prop);
+			/** @type {unknown} */
 			const value = Reflect.get(obj, prop, receiver);
 			return value !== null && typeof value === 'object' ? forbidSecondsRead(value, reads) : value;
 		},
@@ -47,7 +48,8 @@ test('withoutSeconds skips every seconds property without reading it', () => {
 
 	// Control check: JSON.stringify with a replacer reads `seconds` before invoking the replacer.
 	assert.throws(
-		() => JSON.stringify(proxy, (key, value) => (key === 'seconds' ? 0 : value)),
+		() =>
+			JSON.stringify(proxy, (key, /** @type {unknown} */ value) => (key === 'seconds' ? 0 : value)),
 		/seconds property was read/
 	);
 

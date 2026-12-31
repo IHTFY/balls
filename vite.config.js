@@ -35,7 +35,7 @@ function serviceWorker() {
 					path.relative(outDir, path.join(e.parentPath, e.name)).split(path.sep).join('/')
 				)
 				.filter((f) => !NOT_PRECACHED.has(f))
-				.sort();
+				.sort((a, b) => (a < b ? -1 : 1));
 			const template = await readFile(path.join(root, 'src/service-worker.js'), 'utf8');
 			const hash = createHash('sha256').update(template);
 			for (const file of files) hash.update(file).update(await readFile(path.join(outDir, file)));

@@ -25,6 +25,8 @@ import { LETTERS, PALETTE, SKINS } from '../src/lib/game/cosmetics.js';
 import { defaultProfile } from '../src/lib/game/profile.js';
 import { createRng, shuffleInPlace } from '../src/lib/game/rng.js';
 
+/** @typedef {import('../src/lib/game/profile.js').Profile} Profile */
+
 /**
  * Plays single-ball moves, failing on any illegal one.
  * @param {number[][]} tubes
@@ -34,7 +36,7 @@ import { createRng, shuffleInPlace } from '../src/lib/game/rng.js';
 function replay(tubes, capacity, moves) {
 	const board = tubes.map((t) => [...t]);
 	for (const [from, to] of moves) {
-		assert.ok(canMove(board, from, to, capacity), `illegal move ${from}→${to}`);
+		assert.ok(canMove(board, from, to, capacity), `illegal move ${String(from)}→${String(to)}`);
 		board[to].push(/** @type {number} */ (board[from].pop()));
 	}
 	return board;
@@ -62,8 +64,8 @@ test('solver solutions replay legally to a solved board', () => {
 	for (let level = 1; level <= 40; level++) {
 		const { tubes, capacity } = generatePuzzle(levelSpec(level), levelSeed(level));
 		const result = solve(tubes, capacity);
-		assert.equal(result.status, 'solved', `level ${level}`);
-		assert.ok(isSolved(replay(tubes, capacity, result.moves), capacity), `level ${level}`);
+		assert.equal(result.status, 'solved', `level ${String(level)}`);
+		assert.ok(isSolved(replay(tubes, capacity, result.moves), capacity), `level ${String(level)}`);
 	}
 });
 
@@ -112,7 +114,7 @@ test('a merges-only search never drops a ball into an empty tube', () => {
 	const tubes = [[0], [1, 1], [0, 0, 0], [], [1, 1]];
 	const result = solve(tubes, 4, { merges: true, weight: 1 });
 	assert.equal(result.status, 'solved');
-	assert.ok(result.moves?.every(([, to]) => to !== 3));
+	assert.ok(result.moves.every(([, to]) => to !== 3));
 });
 
 test('solver reports unknown when the budget runs out', () => {
@@ -125,13 +127,13 @@ test('generated levels are deterministic, unsolved, and match their spec', () =>
 		const spec = levelSpec(level);
 		const a = generatePuzzle(spec, levelSeed(level));
 		const b = generatePuzzle(spec, levelSeed(level));
-		assert.deepEqual(a, b, `level ${level} differs between runs`);
+		assert.deepEqual(a, b, `level ${String(level)} differs between runs`);
 		assert.equal(a.tubes.length, spec.colors + spec.empty);
 		assert.ok(!isSolved(a.tubes, a.capacity));
 		assert.ok(a.par > 0);
 		for (let c = 0; c < spec.colors; c++) {
 			const n = a.tubes.flat().filter((x) => x === c).length;
-			assert.equal(n, spec.capacity, `level ${level} color ${c}`);
+			assert.equal(n, spec.capacity, `level ${String(level)} color ${String(c)}`);
 		}
 	}
 });
@@ -141,23 +143,27 @@ test('par is never longer than a solution the solver can find', () => {
 		const p = generatePuzzle(levelSpec(level), levelSeed(level));
 		const optimal = solve(p.tubes, p.capacity, { weight: 1, maxNodes: 200_000 });
 		assert.equal(optimal.status, 'solved');
-		assert.ok(p.par <= optimal.moves.length + 2, `level ${level}: par ${p.par}`);
+		assert.ok(p.par <= optimal.moves.length + 2, `level ${String(level)}: par ${String(p.par)}`);
 	}
 });
 
 test('the level curve stays within the palette and keeps growing', () => {
-	let previous = 0;
-	for (let level = 1; level <= 300; level++) {
-		const spec = levelSpec(level);
-		assert.ok(spec.colors >= 2 && spec.colors <= MAX_COLORS, `level ${level}`);
+	const levels = Array.from({ length: 300 }, (_, i) => ({ level: i + 1, spec: levelSpec(i + 1) }));
+	for (const { level, spec } of levels) {
+		assert.ok(spec.colors >= 2 && spec.colors <= MAX_COLORS, `level ${String(level)}`);
 		assert.ok(spec.capacity >= 3 && spec.capacity <= 5);
 		assert.ok(spec.empty >= 1);
-		if (level <= 40 && !spec.boss && spec.capacity === 4) {
-			assert.ok(spec.colors >= previous - 0, `level ${level} got easier`);
-			previous = spec.colors;
-		}
+	}
+	let previous = 0;
+	const growing = levels.slice(0, 40).filter(({ spec }) => !spec.boss && spec.capacity === 4);
+	for (const { level, spec } of growing) {
+		assert.ok(spec.colors >= previous, `level ${String(level)} got easier`);
+		previous = spec.colors;
 	}
 	assert.ok(levelSpec(10).boss && !levelSpec(11).boss);
+});
+
+test('the palette and every skin cover all the colors levels use', () => {
 	assert.ok(MAX_COLORS <= PALETTE.length && MAX_COLORS <= LETTERS.length);
 	for (const skin of SKINS) {
 		assert.ok(skin.colors.length >= MAX_COLORS, skin.id);
@@ -168,10 +174,10 @@ test('the level curve stays within the palette and keeps growing', () => {
 test('levels below 1 or not whole numbers play as level 1', () => {
 	for (const level of [-100, 0, NaN, 2.5, Infinity]) {
 		const spec = levelSpec(level);
-		assert.deepEqual(spec, levelSpec(1), `level ${level}`);
+		assert.deepEqual(spec, levelSpec(1), `level ${String(level)}`);
 		const started = performance.now();
 		const puzzle = generatePuzzle(spec, levelSeed(level));
-		assert.ok(performance.now() - started < 1000, `level ${level} took too long`);
+		assert.ok(performance.now() - started < 1000, `level ${String(level)} took too long`);
 		assert.equal(puzzle.tubes.length, spec.colors + spec.empty);
 	}
 	assert.ok(levelSpec(MAX_LEVEL).colors <= MAX_COLORS);
@@ -240,8 +246,9 @@ test('ranks match stepping through every threshold (characterization)', () => {
 		return level + 1;
 	};
 	for (let n = 0; n <= 2000; n++) {
-		for (const score of [threshold(n) - 1, threshold(n), threshold(n) + 1]) {
-			if (score >= 0) assert.equal(rankFor(score).level, stepped(score), `score ${score}`);
+		const scores = [threshold(n) - 1, threshold(n), threshold(n) + 1];
+		for (const score of scores.filter((x) => x >= 0)) {
+			assert.equal(rankFor(score).level, stepped(score), `score ${String(score)}`);
 		}
 	}
 });
@@ -250,9 +257,9 @@ test('a huge score ranks at once', () => {
 	for (const score of [1e100, Number.MAX_VALUE, MAX_SCORE]) {
 		const started = performance.now();
 		const r = rankFor(score);
-		assert.ok(performance.now() - started < 1000, `score ${score} took too long`);
+		assert.ok(performance.now() - started < 1000, `score ${String(score)} took too long`);
 		assert.ok(Number.isFinite(r.level) && r.level > 1);
-		assert.ok(r.progress >= 0 && r.progress < 1, `progress ${r.progress}`);
+		assert.ok(r.progress >= 0 && r.progress < 1, `progress ${String(r.progress)}`);
 	}
 });
 
@@ -275,102 +282,159 @@ test('achievement ids are unique and each can be earned', () => {
 	);
 });
 
+/**
+ * @param {Profile} p
+ * @param {number} n
+ */
+function earn(p, n) {
+	p.coins += n;
+	p.stats.coinsEarned += n;
+}
+
+/** How a steady player's game of `level` goes: near par, but sloppy every fifth level. */
+function steadyGame(/** @type {number} */ level) {
+	const spec = levelSpec(level);
+	const par = Math.round(spec.colors * spec.capacity * 0.9);
+	const sloppy = level % 5 === 2;
+	return {
+		...spec,
+		par,
+		sloppy,
+		moves: sloppy ? Math.ceil(par * 1.4) : par + 1,
+		seconds: spec.colors * spec.capacity * 3,
+		bestCombo: spec.colors >= 4 ? 2 : 1,
+		undos: sloppy ? 2 : 0,
+		hints: 0
+	};
+}
+
+/**
+ * Adds a game to the profile's stats.
+ * @param {Profile} p
+ * @param {ReturnType<typeof steadyGame>} game
+ * @param {number} stars
+ */
+function recordStats({ stats: s }, game, stars) {
+	s.solved++;
+	s.moves += game.moves;
+	s.bestCombo = Math.max(s.bestCombo, game.bestCombo);
+	if (!game.sloppy) s.flawless++;
+	if (game.mystery) s.mysterySolved++;
+	if (stars === 3) s.perfect++;
+	if (game.boss) s.bossesBeaten++;
+	s.tubesCompleted += game.colors;
+	s.seconds += game.seconds;
+}
+
+/**
+ * @param {Profile} p
+ * @param {number} level
+ */
+function playSteadily(p, level) {
+	const game = steadyGame(level);
+	const stars = starsFor(game.moves, game.par);
+	recordStats(p, game, stars);
+	p.score += scoreFor(game).total;
+	earn(p, levelCoins(stars, 0, game.boss));
+	p.stars[level] = stars;
+	p.unlocked = level + 1;
+}
+
+/**
+ * @param {Profile} p
+ * @param {number} day the streak it reaches
+ */
+function playDaily(p, day) {
+	p.daily.streak = p.daily.best = day;
+	p.stats.dailySolved++;
+	earn(p, dailyCoins(day) + 50);
+}
+
+/**
+ * Takes every trophy earned, including those the rewards themselves unlock.
+ * @param {Profile} p
+ * @returns {number} how many there were
+ */
+function collectTrophies(p) {
+	let count = 0;
+	for (let found = newlyEarned(p); found.length; found = newlyEarned(p))
+		for (const a of found) {
+			p.achievements[a.id] = 'today';
+			earn(p, a.reward);
+			count++;
+		}
+	return count;
+}
+
 test('a steady player unlocks trophies a few at a time, not in bursts', () => {
 	// Plays levels 1–60 near par, a daily challenge and gift every eight levels,
 	// and counts how many trophies arrive with each level.
 	const p = defaultProfile();
-	const earn = (/** @type {number} */ n) => {
-		p.coins += n;
-		p.stats.coinsEarned += n;
-	};
 	let most = 0;
 	for (let level = 1; level <= 60; level++) {
-		const spec = levelSpec(level);
-		const par = Math.round(spec.colors * spec.capacity * 0.9);
-		const sloppy = level % 5 === 2;
-		const moves = sloppy ? Math.ceil(par * 1.4) : par + 1;
-		const seconds = spec.colors * spec.capacity * 3;
-		const bestCombo = spec.colors >= 4 ? 2 : 1;
-		const stars = starsFor(moves, par);
-		const s = p.stats;
-		s.solved++;
-		s.moves += moves;
-		s.bestCombo = Math.max(s.bestCombo, bestCombo);
-		if (!sloppy) s.flawless++;
-		if (spec.mystery) s.mysterySolved++;
-		if (stars === 3) s.perfect++;
-		if (spec.boss) s.bossesBeaten++;
-		s.tubesCompleted += spec.colors;
-		s.seconds += seconds;
-		p.score += scoreFor({
-			...spec,
-			moves,
-			par,
-			seconds,
-			bestCombo,
-			undos: sloppy ? 2 : 0,
-			hints: 0
-		}).total;
-		earn(levelCoins(stars, 0, spec.boss));
-		p.stars[level] = stars;
-		p.unlocked = level + 1;
-		if (level % 8 === 1) {
-			const day = (level - 1) / 8 + 1;
-			p.daily.streak = p.daily.best = day;
-			s.dailySolved++;
-			earn(dailyCoins(day) + 50);
-		}
-		let count = 0;
-		for (let found = newlyEarned(p); found.length; found = newlyEarned(p))
-			for (const a of found) {
-				p.achievements[a.id] = 'today';
-				earn(a.reward);
-				count++;
-			}
-		most = Math.max(most, count);
+		playSteadily(p, level);
+		if (level % 8 === 1) playDaily(p, (level - 1) / 8 + 1);
+		most = Math.max(most, collectTrophies(p));
 	}
-	assert.ok(most <= 2, `${most} trophies arrived with one level`);
+	assert.ok(most <= 2, `${String(most)} trophies arrived with one level`);
 	assert.ok(Object.keys(p.achievements).length >= 15, 'trophies keep coming through level 60');
 });
+
+/**
+ * Every board one legal single-ball move away.
+ * @param {number[][]} board
+ * @param {number} capacity
+ */
+function neighbors(board, capacity) {
+	const tubes = [...board.keys()];
+	return tubes.flatMap((from) =>
+		tubes
+			.filter((to) => canMove(board, from, to, capacity))
+			.map((to) => {
+				const next = board.map((t) => [...t]);
+				next[to].push(/** @type {number} */ (next[from].pop()));
+				return next;
+			})
+	);
+}
+
+/** Deals a few balls at random, solvable or not. */
+function smallBoard(/** @type {() => number} */ rng) {
+	const colors = 2 + Math.floor(rng() * 2);
+	const capacity = 2 + Math.floor(rng() * 2);
+	const balls = shuffleInPlace(
+		Array.from({ length: colors * capacity }, (_, k) => k % colors),
+		rng
+	);
+	// Uneven fills, with zero or one spare tube.
+	/** @type {number[][]} */
+	const tubes = Array.from({ length: colors + Math.floor(rng() * 2) }, () => []);
+	for (const ball of balls) {
+		const open = tubes.filter((t) => t.length < capacity);
+		open[Math.floor(rng() * open.length)].push(ball);
+	}
+	return { tubes, capacity };
+}
 
 test('solver agrees with exhaustive search on small boards', () => {
 	/** Breadth-first search over every legal single-ball move, no pruning. */
 	const solvable = (/** @type {number[][]} */ start, /** @type {number} */ capacity) => {
-		const seen = new Set([JSON.stringify(start)]);
+		const seen = new Set();
 		const queue = [start];
 		while (queue.length) {
 			const board = /** @type {number[][]} */ (queue.shift());
 			if (isSolved(board, capacity)) return true;
-			for (let from = 0; from < board.length; from++)
-				for (let to = 0; to < board.length; to++) {
-					if (!canMove(board, from, to, capacity)) continue;
-					const next = board.map((t) => [...t]);
-					next[to].push(/** @type {number} */ (next[from].pop()));
-					const key = JSON.stringify(next);
-					if (!seen.has(key)) {
-						seen.add(key);
-						queue.push(next);
-					}
-				}
+			const key = JSON.stringify(board);
+			if (seen.has(key)) continue;
+			seen.add(key);
+			queue.push(...neighbors(board, capacity));
 		}
 		return false;
 	};
 	const rng = createRng(7);
 	let unsolvable = 0;
 	for (let i = 0; i < 300; i++) {
-		const colors = 2 + Math.floor(rng() * 2);
-		const capacity = 2 + Math.floor(rng() * 2);
-		const balls = shuffleInPlace(
-			Array.from({ length: colors * capacity }, (_, k) => k % colors),
-			rng
-		);
-		// Uneven fills, with zero or one spare tube.
-		/** @type {number[][]} */
-		const tubes = Array.from({ length: colors + Math.floor(rng() * 2) }, () => []);
-		for (const ball of balls) {
-			const open = tubes.filter((t) => t.length < capacity);
-			open[Math.floor(rng() * open.length)].push(ball);
-		}
+		const { tubes, capacity } = smallBoard(rng);
 		const expected = solvable(tubes, capacity);
 		const result = solve(tubes, capacity, { maxNodes: 1e6 });
 		assert.equal(result.status, expected ? 'solved' : 'unsolvable', JSON.stringify(tubes));

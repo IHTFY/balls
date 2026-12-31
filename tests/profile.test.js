@@ -57,7 +57,10 @@ test('valid values survive and invalid ones are replaced', () => {
 
 test('saved levels stay within the level range and the map still builds', () => {
 	const p = sanitizeProfile({ stars: { 2: 3, ['9'.repeat(400)]: 3, [MAX_LEVEL + 1]: 1 } });
-	assert.ok(Number.isFinite(p.unlocked) && p.unlocked <= MAX_LEVEL, `unlocked ${p.unlocked}`);
+	assert.ok(
+		Number.isFinite(p.unlocked) && p.unlocked <= MAX_LEVEL,
+		`unlocked ${String(p.unlocked)}`
+	);
 	assert.deepEqual(p.stars, { 2: 3 }, 'stars past the last level are dropped');
 	assert.equal(p.unlocked, 3);
 	assert.equal(sanitizeProfile({ unlocked: 1e300 }).unlocked, MAX_LEVEL);
@@ -251,14 +254,27 @@ test('other values changed in two copies at once stay as this copy has them', ()
 
 /**
  * What a merge leaves in the saved slot, given what each copy holds there.
- * @param {any} base
- * @param {any} mine
- * @param {any} theirs
+ * @param {unknown} base
+ * @param {unknown} mine
+ * @param {unknown} theirs
+ * @returns {unknown}
  */
 function mergeSaved(base, mine, theirs) {
-	const [b, m, t] = [base, mine, theirs].map((saved) => profileWith((p) => (p.saved = saved)));
-	return /** @type {any} */ (mergeProfiles(b, m, t).saved);
+	const [b, m, t] = [base, mine, theirs].map((saved) =>
+		profileWith((p) => {
+			p.saved = saved;
+		})
+	);
+	return mergeProfiles(b, m, t).saved;
 }
+
+/**
+ * @typedef {{
+ *   mode: string, level?: number, date?: string, preset?: string, seed?: number,
+ *   attempt?: string, revision?: number,
+ *   game: { moves: number, seconds: number, history?: { from: number, to: number, count: number }[] }
+ * }} SavedGame
+ */
 
 const move = (/** @type {number} */ from) => ({ from, to: 3, count: 1 });
 /** A saved game of each mode that saves, one move in. */
@@ -274,13 +290,14 @@ const saves = [
 }));
 /**
  * `save` with the clock at `seconds`.
- * @param {any} save
+ * @param {SavedGame} save
  * @param {number} seconds
+ * @returns {SavedGame}
  */
 const at = (save, seconds) => ({ ...save, game: { ...save.game, seconds } });
 /**
  * `save` as a version from before revisions stores it.
- * @param {any} save
+ * @param {SavedGame} save
  */
 function unnumbered(save) {
 	const old = { ...save };
@@ -305,10 +322,10 @@ test('of two saved games changed at once, the one with the higher revision stays
 		]) {
 			const older = { ...first, revision: 101 };
 			const newer = { ...last, revision: 102 };
-			for (const from of [base, null]) {
-				assert.deepEqual(mergeSaved(from, older, newer), newer);
-				assert.deepEqual(mergeSaved(from, newer, older), newer);
-			}
+			assert.deepEqual(mergeSaved(base, older, newer), newer);
+			assert.deepEqual(mergeSaved(base, newer, older), newer);
+			assert.deepEqual(mergeSaved(null, older, newer), newer);
+			assert.deepEqual(mergeSaved(null, newer, older), newer);
 			// A copy with nothing changed here keeps what it knows to be newer.
 			assert.deepEqual(mergeSaved(newer, newer, older), newer);
 		}
