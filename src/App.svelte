@@ -289,9 +289,16 @@
 		<ZenPicker />
 	{:else if nav.dialog === 'gift'}
 		<GiftDialog />
-	{:else if nav.dialog === 'replace'}
-		<ReplaceLevel />
 	{/if}
+	<!-- Keyed outside the {#if}, with a branch for each question: a level picked while the last question
+	fades out needs a question of its own, and Svelte would bring the old one back. -->
+	{#key nav.picked}
+		{#if nav.dialog === 'replace'}
+			<ReplaceLevel />
+		{:else if nav.dialog === 'replay'}
+			<ReplaceLevel />
+		{/if}
+	{/key}
 
 	<Toasts />
 	<FxLayer />

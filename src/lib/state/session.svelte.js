@@ -328,15 +328,23 @@ export const hasSave = (matches) =>
 	});
 
 /**
- * The unfinished level that starting `level` would replace, or 0 when there is none. A damaged
- * save can name a level the player cannot open, which does not count.
- * @param {number} level
+ * The level with a started game saved, or 0 when there is none. A damaged save can name a level
+ * the player cannot open, which does not count.
  * @returns {number}
  */
-export function levelReplacedBy(level) {
+export function unfinishedLevel() {
 	const s = /** @type {any} */ (profile.saved);
 	const open = Number.isInteger(s?.level) && s.level >= 1 && s.level <= profile.unlocked;
-	return open && s.mode === 'level' && s.level !== level && hasProgress(s) ? s.level : 0;
+	return open && s.mode === 'level' && hasProgress(s) ? s.level : 0;
+}
+
+/**
+ * The unfinished level that starting `level` would replace, or 0 when there is none.
+ * @param {number} level
+ */
+export function levelReplacedBy(level) {
+	const unfinished = unfinishedLevel();
+	return unfinished === level ? 0 : unfinished;
 }
 
 /** @param {number} [seconds] whole seconds of active play since the previous tick */

@@ -46,7 +46,7 @@
 	} from '../state/session.svelte.js';
 	import Board from './Board.svelte';
 	import CoinChip from './CoinChip.svelte';
-	import { askToReplace } from './open-level.js';
+	import { askToReplace, askToReplay } from './open-level.js';
 	import Results from './Results.svelte';
 
 	/** @type {{ reduced: boolean }} */
@@ -288,9 +288,8 @@
 	}
 
 	// Another open copy can have played on in a level while the results were up here.
-	const asksFirst = (/** @type {number} */ level) =>
-		session.mode === 'level' && askToReplace(level);
-	const nextAsksFirst = () => asksFirst(nextLevel(session.level));
+	const nextAsksFirst = () => session.mode === 'level' && askToReplace(nextLevel(session.level));
+	const replayAsksFirst = () => session.mode === 'level' && askToReplay(session.level);
 
 	/** @param {KeyboardEvent} e */
 	function onKey(e) {
@@ -497,7 +496,7 @@
 		}}
 		onreplay={() => {
 			sound.tap();
-			if (!asksFirst(session.level)) replay();
+			if (!replayAsksFirst()) replay();
 		}}
 		onhome={() => go(session.mode === 'level' ? 'levels' : 'home')}
 	/>
