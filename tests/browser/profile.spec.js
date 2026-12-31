@@ -405,8 +405,9 @@ for (const answer of ['Continue Level 1', 'Start over'])
 		await expect(ask).toBeVisible();
 		expect((await stored(page)).saved.game.moves).toBe(1);
 		await ask.getByRole('button', { name: answer }).click();
+		await expect(ask).toBeHidden();
 		await waitForBoard(page);
-		await expect(page.getByRole('heading', { name: 'Level 1' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Level 1', exact: true })).toBeVisible();
 		const kept = answer !== 'Start over';
 		expect(await readBoard(page)).toEqual(kept ? played : dealt);
 		await expect.poll(async () => (await stored(page)).saved.game.moves).toBe(kept ? 1 : 0);
