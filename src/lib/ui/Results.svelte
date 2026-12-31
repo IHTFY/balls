@@ -8,6 +8,7 @@
 	import { sound } from '../fx/audio.js';
 	import { clearParticles } from '../fx/particles.js';
 	import { clock } from '../game/format.js';
+	import { share, shareText } from '../share.js';
 	import { notify } from '../state/toasts.svelte.js';
 	import Coin from './Coin.svelte';
 	import Icon from './Icon.svelte';
@@ -22,6 +23,7 @@
 	let { result, onnext, onreplay, onhome } = $props();
 
 	const blitz = $derived(result.mode === 'blitz');
+	const canReplay = $derived(result.mode === 'level' || result.mode === 'zen');
 	const rankUp = $derived(result.rankAfter.level > result.rankBefore.level);
 
 	// One ad per game over, under the buttons so it is in view with the result. A buyer gets no
@@ -99,26 +101,16 @@
 		return result.stars === 2 ? 'Great job!' : 'Solved!';
 	});
 
-	async function share() {
-		const stars = '⭐'.repeat(result.stars) + '☆'.repeat(3 - result.stars);
-		const text = blitz
-			? `Balls Blitz: ${result.solved} puzzles, ${result.score.toLocaleString()} points!`
-			: `Balls · ${result.title} ${stars}\n${result.moves} moves (par ${result.par}) in ${clock(result.seconds)}`;
-		const url = location.href.split('#')[0];
-		try {
-			if (navigator.share) await navigator.share({ text, url });
-			else {
-				await navigator.clipboard.writeText(`${text}\n${url}`);
-				notify({ icon: 'clipboard-check', title: 'Copied!', body: 'Paste it anywhere to share' });
-			}
-		} catch (error) {
-			if (/** @type {Error} */ (error).name !== 'AbortError')
-				notify({
-					icon: 'triangle-alert',
-					title: 'Couldn’t share',
-					body: 'Your browser blocked it'
-				});
-		}
+	async function shareResult() {
+		const outcome = await share(shareText(result));
+		if (outcome === 'copied')
+			notify({ icon: 'clipboard-check', title: 'Copied', body: 'Paste it anywhere to share' });
+		else if (outcome === 'failed')
+			notify({
+				icon: 'triangle-alert',
+				title: 'Couldn’t share',
+				body: 'Your browser blocked it'
+			});
 	}
 </script>
 
@@ -177,13 +169,13 @@
 			<button class="secondary" onclick={onhome}
 				>{result.mode === 'level' ? 'Levels' : 'Home'}</button
 			>
-			{#if result.mode === 'daily' || blitz}
-				<button class="secondary" onclick={share} aria-label="Share"
-					><Share2 size={18} /> Share</button
-				>
-			{:else}
+			{#if canReplay}
 				<button class="secondary" onclick={onreplay}>Replay</button>
 			{/if}
+			<!-- Beside Replay there is room for the icon alone. -->
+			<button class="secondary" class:icon-only={canReplay} onclick={shareResult} aria-label="Share"
+				><Share2 size={18} />{#if !canReplay}Share{/if}</button
+			>
 			{#if result.mode !== 'daily'}
 				<button class="primary" onclick={() => onnext(breakNext && !besideSeen, () => !besideSeen)}
 					>{blitz ? 'Play again' : 'Next ›'}</button
@@ -431,6 +423,12 @@
 	}
 	.actions button {
 		flex: 1;
+		padding-inline: 8px;
+		white-space: nowrap;
+	}
+	.actions .icon-only {
+		flex: none;
+		width: 48px;
 	}
 	.details {
 		display: grid;

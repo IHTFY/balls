@@ -56,6 +56,7 @@ const BLITZ_SECONDS = 90;
  * @property {ReturnType<typeof rankFor>} rankBefore
  * @property {ReturnType<typeof rankFor>} rankAfter
  * @property {import('../game/achievements.js').Achievement[]} trophies earned by this game
+ * @property {string} [date] the daily's day, YYYY-MM-DD
  * @property {number} [streak]
  * @property {number} [solved] blitz puzzles solved
  * @property {number} ended when the game ended (ms since epoch); names this game over
@@ -468,7 +469,7 @@ export function finish(version = game.version) {
 		rankBefore,
 		rankAfter: rankFor(profile.score),
 		trophies,
-		...(streak === undefined ? {} : { streak }),
+		...(streak === undefined ? {} : { streak, date: session.date }),
 		ended: Date.now()
 	};
 	session.lastEnded = session.result.ended;
