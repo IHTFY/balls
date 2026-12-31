@@ -289,7 +289,7 @@
 		<ZenPicker />
 	{:else if nav.dialog === 'gift'}
 		<GiftDialog />
-	{:else if nav.dialog === 'replace'}
+	{:else if nav.dialog === 'replace' || nav.dialog === 'replay'}
 		<ReplaceLevel />
 	{/if}
 

@@ -379,6 +379,39 @@ for (const { button, level } of [
 		expect(await readBoard(page)).toEqual(board);
 	});
 
+for (const answer of ['Continue Level 1', 'Start over'])
+	test(`Replay asks about the same level played on in another copy: ${answer}`, async ({
+		context
+	}) => {
+		const page = await context.newPage();
+		await open(page);
+		await page.getByRole('button', { name: /Play.*Level 1/ }).click();
+		await waitForBoard(page);
+		const dealt = await readBoard(page);
+		await solveBoard(page);
+		await expect(results(page)).toBeVisible();
+		await expect.poll(async () => (await stored(page)).stats?.solved).toBe(1);
+
+		const other = await context.newPage();
+		await other.goto('/');
+		await other.getByRole('button', { name: /Levels/ }).click();
+		await other.getByRole('button', { name: /^Level 1,/ }).click();
+		const played = await moveOnce(other);
+		await expect.poll(async () => (await stored(other)).saved?.game?.moves).toBe(1);
+		await other.close();
+
+		await results(page).getByRole('button', { name: 'Replay' }).click();
+		const ask = page.getByRole('dialog', { name: 'Level 1 isn’t finished' });
+		await expect(ask).toBeVisible();
+		expect((await stored(page)).saved.game.moves).toBe(1);
+		await ask.getByRole('button', { name: answer }).click();
+		await waitForBoard(page);
+		await expect(page.getByRole('heading', { name: 'Level 1' })).toBeVisible();
+		const kept = answer !== 'Start over';
+		expect(await readBoard(page)).toEqual(kept ? played : dealt);
+		await expect.poll(async () => (await stored(page)).saved.game.moves).toBe(kept ? 1 : 0);
+	});
+
 test('the question about an unfinished level follows what another copy does', async ({ page }) => {
 	await open(page, { unlocked: 7, stars: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3 } });
 	await page.getByRole('button', { name: /Play.*Level 7/ }).click();
