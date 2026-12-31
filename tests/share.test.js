@@ -115,13 +115,15 @@ test('two solutions with the same stars and moves send the same text', () => {
 test('every result uses only emoji any phone draws in color, and fits one post', () => {
 	const texts = [0, 1, 2, 3].flatMap((stars) => [
 		shareText(daily({ stars, moves: 9999, par: 999, streak: 99999 }), 'en-US'),
-		level({ stars, title: 'Zen · Expert', moves: 9999, par: 999 })
+		level({ mode: 'zen', stars, title: 'Zen · Wild', moves: 9999, par: 999 })
 	]);
 	for (let solved = 0; solved <= 30; solved++) texts.push(blitz(solved, 999_999_999));
 	for (const text of texts) {
-		const symbols = text.match(/[^\x20-\x7e\n·]/gu) ?? [];
-		for (const symbol of symbols) assert.match(symbol, /^\p{Emoji_Presentation}$/u);
-		// A post counts an emoji as 2 characters and a link as 23.
-		assert.ok(text.replace(/https:\S+/, '').length + 23 < 280);
+		// A title, 1 to 7 rows of balls, the facts, and the link. Nothing else outside plain text
+		// but the flame: one code point each, none newer than 2019.
+		assert.match(text, /^[ -~·]+\n(?:[🔴🟡🔵⚫]{1,8}\n){1,7}[ -~·🔥]+\n[ -~]+$/u);
+		const symbols = text.match(/[^ -~\n·]/gu) ?? [];
+		// A post counts an emoji as 2 characters and a link as 23. `length` counts 1 or 2 per emoji.
+		assert.ok(text.replace(/https:\S+/, '').length + symbols.length + 23 < 280);
 	}
 });

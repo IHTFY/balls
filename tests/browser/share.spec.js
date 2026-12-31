@@ -7,10 +7,11 @@ const TEXT =
 /**
  * Stands in for the share sheet and the clipboard, and records what each was given.
  * @param {import('@playwright/test').Page} page
- * @param {{ touch: boolean, sheet?: string }} device `sheet` is the error the sheet ends with, or 'missing'
+ * @param {{ touch: boolean, sheet?: string, blocked?: boolean }} device `sheet` is the error the
+ *   sheet ends with, or 'missing'; `blocked` refuses the clipboard
  */
 const stub = (page, device) =>
-	page.addInitScript(({ touch, sheet }) => {
+	page.addInitScript(({ touch, sheet, blocked }) => {
 		const sent = { shared: /** @type {unknown[]} */ ([]), copied: /** @type {string[]} */ ([]) };
 		Object.assign(window, { sent });
 		const real = window.matchMedia.bind(window);
@@ -32,6 +33,7 @@ const stub = (page, device) =>
 			configurable: true,
 			value: {
 				writeText: (/** @type {string} */ text) => {
+					if (blocked) return Promise.reject(new DOMException('', 'NotAllowedError'));
 					sent.copied.push(text);
 					return Promise.resolve();
 				}
@@ -96,3 +98,10 @@ for (const [state, sheet] of [
 		expect((await sent(page)).copied).toEqual([]);
 		await expect(page.getByText('Copied', { exact: true })).toHaveCount(0);
 	});
+
+test('a blocked clipboard says the result could not be shared', async ({ page }) => {
+	await stub(page, { touch: false, blocked: true });
+	await shareLevel(page);
+	await expect(page.getByText('Couldn’t share', { exact: true })).toBeVisible();
+	await expect(page.getByText('Copied', { exact: true })).toHaveCount(0);
+});
