@@ -44,6 +44,8 @@ const BLITZ_SECONDS = 90;
  * @typedef {object} Result
  * @property {Mode} mode
  * @property {string} title
+ * @property {number} colors
+ * @property {number} capacity balls per tube
  * @property {number} stars
  * @property {number} previousStars
  * @property {number} moves
@@ -457,6 +459,8 @@ export function finish(version = game.version) {
 	session.result = {
 		mode: session.mode,
 		title: title(),
+		colors: r.colors,
+		capacity: r.capacity,
 		stars,
 		previousStars,
 		moves: r.moves,
@@ -517,6 +521,8 @@ function endBlitz() {
 	session.result = {
 		mode: 'blitz',
 		title: 'Time!',
+		colors: 0,
+		capacity: 0,
 		stars: 0,
 		previousStars: 0,
 		moves: 0,
