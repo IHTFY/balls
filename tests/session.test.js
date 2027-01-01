@@ -16,7 +16,9 @@ const {
 	finish,
 	requestHint,
 	cancelHint,
-	addTube
+	addTube,
+	giftReady,
+	claimGift
 } = await import('../src/lib/state/session.svelte.js');
 const { profile, resetProfile } = await import('../src/lib/state/profile.svelte.js');
 import { levelSeed, levelSpec } from '../src/lib/game/levels.js';
@@ -925,4 +927,18 @@ test('older or inconsistent active combo fields fall back cleanly on resume', as
 	startLevel(1);
 	assert.equal(session.loading, false);
 	assert.equal(game.combo, 0);
+});
+
+test('daily gift stays claimed and keeps its streak when the local date moves backward', (t) => {
+	resetProfile();
+	t.mock.timers.enable({ apis: ['Date'] });
+	t.mock.timers.setTime(new Date(2027, 0, 1, 12).getTime());
+	profile.gift = { last: '2027-01-02', streak: 6 };
+	const coinsBefore = profile.coins;
+
+	assert.equal(giftReady(), false);
+	assert.equal(giftReady('2027-01-01'), false);
+	assert.equal(claimGift(), null);
+	assert.deepEqual(profile.gift, { last: '2027-01-02', streak: 6 });
+	assert.equal(profile.coins, coinsBefore);
 });
