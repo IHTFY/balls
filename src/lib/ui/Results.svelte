@@ -7,8 +7,10 @@
 	import { isBuyer, playPlacement } from '../state/ads.svelte.js';
 	import { sound } from '../fx/audio.js';
 	import { clearParticles } from '../fx/particles.js';
+	import { skinById } from '../game/cosmetics.js';
 	import { clock } from '../game/format.js';
 	import { share, shareText } from '../share.js';
+	import { profile } from '../state/profile.svelte.js';
 	import { notify } from '../state/toasts.svelte.js';
 	import Coin from './Coin.svelte';
 	import Icon from './Icon.svelte';
@@ -102,7 +104,7 @@
 	});
 
 	async function shareResult() {
-		const outcome = await share(shareText(result));
+		const outcome = await share(shareText(result, skinById(profile.skin).emoji));
 		if (outcome === 'copied')
 			notify({ icon: 'clipboard-check', title: 'Copied', body: 'Paste it anywhere to share' });
 		else if (outcome === 'failed')

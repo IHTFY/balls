@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { open, results, solveBoard, waitForBoard } from './helpers.js';
 
 const TEXT =
-	/^Balls · Level 1\n(?:🔴🟡🔵\n){4}3 of 3 stars · \d+ moves \(par \d+\)\nhttps:\/\/balls\.ihtfy\.com$/u;
+	/^Balls · Level 1\n(?:🔴🔵\n){3}⭐⭐⭐ \d+ moves \(par \d+\)\nhttps:\/\/balls\.ihtfy\.com$/u;
 
 /**
  * Stands in for the share sheet and the clipboard, and records what each was given.

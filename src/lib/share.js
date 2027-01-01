@@ -1,33 +1,43 @@
 // The result as text to send, and the way it is sent.
 
 const LINK = 'https://balls.ihtfy.com';
-const BALLS = ['🔴', '🟡', '🔵'];
-const EMPTY = '⚫';
-const TUBE_HEIGHT = 4;
+// One emoji per palette color, in its order. Sky, pink, lime, teal, and indigo have no circle, so
+// other round things stand in.
+const BALLS = ['🔴', '🔵', '🟡', '🟢', '🟣', '🟠', '🌐', '🌸', '🥎', '🌍', '⚪', '🟤', '🧿', '⚫'];
+// Skin emoji too new for older phones, and what to send instead.
+const STAND_INS = new Map([['🫐', '🔵']]);
 const ROW = 8;
-const MAX_ROWS = 3;
+const BLITZ_COLORS = 6;
+// As many rows as fit one post.
+const MAX_BLITZ_ROWS = 10;
 
 /** @typedef {import('./state/session.svelte.js').Result} Result */
 
 /** @param {number} count @param {string} one */
 const counted = (count, one) => `${String(count)} ${one}${count === 1 ? '' : 's'}`;
 
-/** Three tubes, one per star: sorted when earned, empty when missed. @param {number} stars */
-const tubes = (stars) =>
-	Array.from({ length: TUBE_HEIGHT }, () =>
-		BALLS.map((ball, i) => (i < stars ? ball : EMPTY)).join('')
-	);
+/**
+ * The finished board: a tube per color, in palette order, since the board's own order would hint at
+ * the solution. More than one row of tubes splits in two, the larger half first.
+ * @param {string[]} balls @param {number} height
+ */
+function tubes(balls, height) {
+	const half = balls.length > ROW ? Math.ceil(balls.length / 2) : balls.length;
+	return [balls.slice(0, half), balls.slice(half)]
+		.filter((block) => block.length)
+		.map((block) => Array.from({ length: height }, () => block.join('')).join('\n'))
+		.join('\n\n');
+}
 
-/** One ball per puzzle solved, as many as fit. @param {number} solved */
-function solvedBalls(solved) {
-	if (!solved) return [EMPTY];
+/** One ball per puzzle solved, as many as fit. @param {string[]} colors @param {number} solved */
+function solvedBalls(colors, solved) {
 	const balls = Array.from(
-		{ length: Math.min(solved, ROW * MAX_ROWS) },
-		(_, i) => BALLS[i % BALLS.length]
+		{ length: Math.min(solved, ROW * MAX_BLITZ_ROWS) },
+		(_, i) => colors[i % BLITZ_COLORS]
 	);
 	return Array.from({ length: Math.ceil(balls.length / ROW) }, (_, row) =>
 		balls.slice(row * ROW, (row + 1) * ROW).join('')
-	);
+	).join('\n');
 }
 
 /** @param {Result} result @param {string} [locale] */
@@ -40,20 +50,37 @@ function heading({ mode, title, date }, locale) {
 }
 
 /**
- * The result as text: a title, a picture of how it went, the facts, and the link. It names no
- * color, tube, or move of the board, so it gives no puzzle away.
+ * A Blitz run's picture, none when nothing was solved, and its facts.
  * @param {Result} result
+ * @param {string[]} balls
+ * @param {string} [locale]
+ */
+function blitzLines({ solved = 0, score }, balls, locale) {
+	const facts = `${counted(solved, 'puzzle')} · ${score.toLocaleString(locale)} points`;
+	return solved ? [solvedBalls(balls, solved), facts] : [facts];
+}
+
+/** A solved puzzle's picture and facts. @param {Result} result @param {string[]} balls */
+function puzzleLines({ colors, capacity, stars, moves, par, streak = 0 }, balls) {
+	const facts = `${'⭐'.repeat(stars)} ${counted(moves, 'move')} (par ${String(par)})`;
+	return [
+		tubes(balls.slice(0, colors), capacity),
+		streak >= 2 ? `${facts} · 🔥 ${String(streak)}` : facts
+	];
+}
+
+/**
+ * The result as text: a title, the finished board, the facts, and the link. It names no tube or
+ * move of the board, so it gives no puzzle away.
+ * @param {Result} result
+ * @param {string[]} [emoji] the player's ball skin, when it is made of emoji
  * @param {string} [locale] the player's own unless given
  */
-export function shareText(result, locale) {
-	const { mode, stars, moves, par, score, streak = 0, solved = 0 } = result;
-	const blitz = mode === 'blitz';
-	const facts = blitz
-		? [counted(solved, 'puzzle'), `${score.toLocaleString(locale)} points`]
-		: [`${String(stars)} of 3 stars`, `${counted(moves, 'move')} (par ${String(par)})`];
-	if (streak >= 2) facts.push(`🔥 ${String(streak)}`);
-	const picture = blitz ? solvedBalls(solved) : tubes(stars);
-	return [heading(result, locale), ...picture, facts.join(' · '), LINK].join('\n');
+export function shareText(result, emoji = BALLS, locale) {
+	const balls = emoji.map((ball) => STAND_INS.get(ball) ?? ball);
+	const lines =
+		result.mode === 'blitz' ? blitzLines(result, balls, locale) : puzzleLines(result, balls);
+	return [heading(result, locale), ...lines, LINK].join('\n');
 }
 
 /** A sheet the player closed, or a second tap while one is open. */
