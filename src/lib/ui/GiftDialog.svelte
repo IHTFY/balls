@@ -24,7 +24,10 @@
 	/** @param {MouseEvent} event */
 	function open(event) {
 		opened = claimGift();
-		if (!opened) return;
+		if (!opened) {
+			nav.dialog = '';
+			return;
+		}
 		sound.buy();
 		setTimeout(() => sound.coin(), 300);
 		const rect = /** @type {HTMLElement} */ (event.currentTarget).getBoundingClientRect();
