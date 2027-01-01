@@ -955,3 +955,13 @@ test('daily gift stays claimed across a one-day backward date shift and recovers
 	assert.deepEqual(claimGift(), { coins: 30 });
 	assert.deepEqual(profile.gift, { last: '2026-10-21', streak: 1 });
 });
+
+test('restart does nothing on a board that is already won', async () => {
+	resetProfile();
+	startBlitz();
+	await settle();
+	solveCurrentBoard();
+	assert.equal(game.won, true);
+	game.restart();
+	assert.equal(game.won, true);
+});

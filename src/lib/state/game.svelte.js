@@ -155,7 +155,7 @@ export class Game {
 	}
 
 	restart() {
-		if (!this.history.length) return;
+		if (!this.history.length || this.won) return;
 		this.reset();
 		this.emit({ type: 'restart' });
 	}

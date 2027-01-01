@@ -259,6 +259,17 @@ test('blitz ends when the clock runs out', async ({ page }) => {
 	expect(saved.stats.blitzMostSolved).toBe(1);
 });
 
+test('pressing r right after a blitz solve does not restart the won board', async ({ page }) => {
+	await page.clock.install();
+	await open(page, { settings: { music: false, reducedMotion: true } });
+	await page.getByRole('button', { name: /Blitz/ }).click();
+	await waitForBoard(page);
+	await solveBoard(page);
+	await expect(page.locator('[data-state="won"]')).toBeVisible();
+	await page.keyboard.press('r');
+	await expect(page.locator('[data-state="won"]')).toBeVisible();
+});
+
 test('the daily challenge pays once and builds a streak', async ({ page }) => {
 	// Fridays are mystery boards, so the test needs the dealt board to solve it.
 	test.setTimeout(120_000);
