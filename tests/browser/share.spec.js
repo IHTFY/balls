@@ -7,12 +7,16 @@ const TEXT =
 /**
  * Stands in for the share sheet and the clipboard, and records what each was given.
  * @param {import('@playwright/test').Page} page
- * @param {{ touch: boolean, sheet?: string, blocked?: boolean }} device `sheet` is the error the
- *   sheet ends with, or 'missing'; `blocked` refuses the clipboard
+ * @param {{ touch: boolean, sheet?: string, blocked?: boolean, clipboardOnlyBlocked?: boolean }} device `sheet` is the error the
+ *   sheet ends with, or 'missing'; `blocked` refuses both clipboard APIs; `clipboardOnlyBlocked` refuses only `navigator.clipboard.writeText`
  */
 const stub = (page, device) =>
-	page.addInitScript(({ touch, sheet, blocked }) => {
-		const sent = { shared: /** @type {unknown[]} */ ([]), copied: /** @type {string[]} */ ([]) };
+	page.addInitScript(({ touch, sheet, blocked, clipboardOnlyBlocked }) => {
+		const sent = {
+			shared: /** @type {unknown[]} */ ([]),
+			copied: /** @type {string[]} */ ([]),
+			fallbackCopied: /** @type {string[]} */ ([])
+		};
 		Object.assign(window, { sent });
 		const real = window.matchMedia.bind(window);
 		window.matchMedia = (query) =>
@@ -33,12 +37,29 @@ const stub = (page, device) =>
 			configurable: true,
 			value: {
 				writeText: (/** @type {string} */ text) => {
-					if (blocked) return Promise.reject(new DOMException('', 'NotAllowedError'));
+					if (blocked || clipboardOnlyBlocked)
+						return Promise.reject(new DOMException('', 'NotAllowedError'));
 					sent.copied.push(text);
 					return Promise.resolve();
 				}
 			}
 		});
+		if (blocked) {
+			Object.defineProperty(document, 'execCommand', {
+				configurable: true,
+				value: () => false
+			});
+		}
+		if (clipboardOnlyBlocked) {
+			document.addEventListener('copy', () => {
+				const active = document.activeElement;
+				const text =
+					active instanceof HTMLTextAreaElement
+						? active.value.slice(active.selectionStart, active.selectionEnd)
+						: (window.getSelection()?.toString() ?? '');
+				sent.fallbackCopied.push(text);
+			});
+		}
 	}, device);
 
 /** Solves level 1 and presses Share. @param {import('@playwright/test').Page} page */
@@ -54,7 +75,7 @@ async function shareLevel(page) {
 const sent = (page) =>
 	page.evaluate(
 		() =>
-			/** @type {{ sent: { shared: { text: string }[], copied: string[] } }} */ (
+			/** @type {{ sent: { shared: { text: string }[], copied: string[], fallbackCopied: string[] } }} */ (
 				/** @type {unknown} */ (window)
 			).sent
 	);
@@ -104,4 +125,15 @@ test('a blocked clipboard says the result could not be shared', async ({ page })
 	await shareLevel(page);
 	await expect(page.getByText('Couldn’t share', { exact: true })).toBeVisible();
 	await expect(page.getByText('Copied', { exact: true })).toHaveCount(0);
+});
+
+test('a rejected Clipboard API falls back to selecting and copying the result via execCommand', async ({
+	page
+}) => {
+	await stub(page, { touch: false, clipboardOnlyBlocked: true });
+	await shareLevel(page);
+	await expect(page.getByText('Copied', { exact: true })).toBeVisible();
+	const { copied, fallbackCopied } = await sent(page);
+	expect(copied).toEqual([]);
+	expect(fallbackCopied).toEqual([expect.stringMatching(TEXT)]);
 });
