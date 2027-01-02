@@ -12,6 +12,7 @@ import {
 } from '../game/levels.js';
 import {
 	dateKey,
+	dayAfter,
 	hasProgress,
 	isNextDay,
 	revisionOf,
@@ -643,7 +644,8 @@ export const GIFTS = [
 ];
 
 /** @param {string} [today] the date key to check, for a screen that keeps its own */
-export const giftReady = (today = dateKey()) => profile.gift.last !== today;
+export const giftReady = (today = dateKey()) =>
+	profile.gift.last !== today && profile.gift.last !== dayAfter(today);
 
 /** The gift streak day (1–7) that claiming today would pay. */
 export function giftDay() {

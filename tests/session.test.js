@@ -16,7 +16,9 @@ const {
 	finish,
 	requestHint,
 	cancelHint,
-	addTube
+	addTube,
+	giftReady,
+	claimGift
 } = await import('../src/lib/state/session.svelte.js');
 const { profile, resetProfile } = await import('../src/lib/state/profile.svelte.js');
 import { levelSeed, levelSpec } from '../src/lib/game/levels.js';
@@ -925,4 +927,31 @@ test('older or inconsistent active combo fields fall back cleanly on resume', as
 	startLevel(1);
 	assert.equal(session.loading, false);
 	assert.equal(game.combo, 0);
+});
+
+test('daily gift stays claimed across a one-day backward date shift and recovers from a far-future save', (t) => {
+	resetProfile();
+	t.mock.timers.enable({ apis: ['Date'] });
+	t.mock.timers.setTime(new Date(2027, 0, 1, 12).getTime());
+	profile.gift = { last: '2027-01-02', streak: 6 };
+	const coinsBefore = profile.coins;
+
+	assert.equal(giftReady(), false);
+	assert.equal(giftReady('2027-01-01'), false);
+	assert.equal(claimGift(), null);
+	assert.deepEqual(profile.gift, { last: '2027-01-02', streak: 6 });
+	assert.equal(profile.coins, coinsBefore);
+
+	// The day after the already-claimed date still continues the streak.
+	t.mock.timers.setTime(new Date(2027, 0, 3, 12).getTime());
+	assert.equal(giftReady(), true);
+	assert.deepEqual(claimGift(), { coins: 150, tubes: 1 });
+	assert.deepEqual(profile.gift, { last: '2027-01-03', streak: 7 });
+
+	// A clock corrected after jumping far ahead recovers instead of locking out gifts.
+	t.mock.timers.setTime(new Date(2026, 9, 21, 12).getTime());
+	profile.gift = { last: '2027-10-20', streak: 4 };
+	assert.equal(giftReady(), true);
+	assert.deepEqual(claimGift(), { coins: 30 });
+	assert.deepEqual(profile.gift, { last: '2026-10-21', streak: 1 });
 });
