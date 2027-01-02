@@ -13,8 +13,9 @@ registerHooks({
 	load(url, context, nextLoad) {
 		const result = nextLoad(url, context);
 		if (!url.includes('/src/') || !new URL(url).pathname.endsWith('.svelte.js')) return result;
-		const source =
-			typeof result.source === 'string' ? result.source : new TextDecoder().decode(result.source);
+		const source = (
+			typeof result.source === 'string' ? result.source : new TextDecoder().decode(result.source)
+		).replaceAll('import.meta.env.DEV', 'false');
 		return {
 			...result,
 			source: compileModule(source, {

@@ -85,11 +85,11 @@
 	};
 
 	const updateStatus = $derived(
-		updates.waiting ? 'A new version is downloaded and ready.' : UPDATE_STATUS[updates.lastCheck]
+		updates.ready ? 'A new version is downloaded and ready.' : UPDATE_STATUS[updates.lastCheck]
 	);
 
 	const updateButtonLabel = $derived.by(() => {
-		if (updates.waiting) return 'Install';
+		if (updates.ready) return 'Install';
 		return updates.checking ? 'Checking…' : 'Check';
 	});
 </script>
@@ -129,9 +129,9 @@
 			</span>
 			<button
 				class="secondary small"
-				disabled={updates.checking || !updates.registration}
-				aria-label={updates.waiting ? 'Install update' : 'Check for updates'}
-				onclick={() => (updates.waiting ? updates.apply() : updates.check())}
+				disabled={updates.checking || (!updates.registration && !updates.ready)}
+				aria-label={updates.ready ? 'Install update' : 'Check for updates'}
+				onclick={() => (updates.ready ? updates.apply() : updates.check())}
 			>
 				{updateButtonLabel}
 			</button>

@@ -3,16 +3,32 @@
 // connection returns, and hourly. A new version downloads in the background and
 // applies when the player taps Update (or the next time the app starts from scratch).
 
+let updateRequested = false;
+let reloading = false;
+
+function reload() {
+	if (reloading) return;
+	reloading = true;
+	location.reload();
+}
+
 export const updates = $state({
 	/** @type {ServiceWorkerRegistration | null} */
 	registration: null,
 	/** @type {ServiceWorker | null} */
 	waiting: null,
+	/** Another tab already activated the new worker; this tab reloads when the player asks. */
+	reloadPending: false,
 	dismissed: false,
 	checking: false,
 	version: '',
 	/** @type {'' | 'current' | 'offline' | 'failed'} */
 	lastCheck: '',
+
+	/** @returns {boolean} */
+	get ready() {
+		return Boolean(updates.waiting) || updates.reloadPending;
+	},
 
 	async check() {
 		if (!this.registration || this.checking) return;
@@ -30,7 +46,12 @@ export const updates = $state({
 	},
 
 	apply() {
-		this.waiting?.postMessage({ type: 'SKIP_WAITING' });
+		if (this.waiting && this.waiting.state !== 'redundant') {
+			updateRequested = true;
+			this.waiting.postMessage({ type: 'SKIP_WAITING' });
+			return;
+		}
+		if (this.reloadPending) reload();
 	},
 
 	/**
@@ -51,19 +72,35 @@ export function registerServiceWorker() {
 	if (!('serviceWorker' in navigator) || import.meta.env.DEV) return;
 	const sw = navigator.serviceWorker;
 	let controlled = !!sw.controller;
-	let reloading = false;
+
+	/** @param {ServiceWorker} worker */
+	function setWaiting(worker) {
+		updates.waiting = worker;
+		worker.addEventListener('statechange', () => {
+			if (worker.state === 'redundant' && updates.waiting === worker) {
+				updates.waiting = null;
+				updateRequested = false;
+			}
+		});
+	}
 
 	/** @param {ServiceWorkerRegistration} reg */
 	function watch(reg) {
-		if (reg.waiting && sw.controller) updates.waiting = reg.waiting;
+		if (reg.waiting && sw.controller) setWaiting(reg.waiting);
 		function watchInstalling() {
 			const worker = reg.installing;
 			worker?.addEventListener('statechange', () => {
-				if (worker.state === 'installed' && sw.controller) updates.waiting = worker;
+				if (worker.state === 'installed' && sw.controller) setWaiting(worker);
 			});
 		}
 		reg.addEventListener('updatefound', watchInstalling);
 		watchInstalling();
+	}
+
+	/** @param {ServiceWorker | null} next */
+	function syncWaiting(next) {
+		if (next && next !== updates.waiting) setWaiting(next);
+		else updates.waiting = next;
 	}
 
 	sw.addEventListener('controllerchange', () => {
@@ -72,9 +109,13 @@ export function registerServiceWorker() {
 			controlled = true;
 			return;
 		}
-		if (reloading) return;
-		reloading = true;
-		location.reload();
+		if (updateRequested) {
+			reload();
+			return;
+		}
+		// Another tab activated the new worker; keep an active run (like Blitz) intact until the player asks to update.
+		syncWaiting(updates.registration?.waiting ?? null);
+		updates.reloadPending = true;
 	});
 
 	const check = () => {
