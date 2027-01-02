@@ -293,7 +293,15 @@
 
 	/** @param {KeyboardEvent} e */
 	function onKey(e) {
-		if (nav.dialog || session.loading || session.result || finishing || e.metaKey || e.altKey)
+		if (
+			nav.dialog ||
+			session.loading ||
+			session.result ||
+			game.won ||
+			finishing ||
+			e.metaKey ||
+			e.altKey
+		)
 			return;
 		const key = e.key.toLowerCase();
 		if (e.ctrlKey && key !== 'z') return;
