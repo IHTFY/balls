@@ -79,6 +79,7 @@ test('the game installs, then loads and plays with no network', async ({
 });
 
 test.describe('updates', () => {
+	test.describe.configure({ mode: 'serial' });
 	test.skip(
 		({ browserName }) => browserName !== 'chromium',
 		'One browser is enough to change the served files'
@@ -110,6 +111,77 @@ test.describe('updates', () => {
 			await expect(page.getByText(`Build ${next}`)).toBeVisible();
 		} finally {
 			await writeFile(WORKER, original);
+		}
+	});
+
+	test('applying an update in one tab does not reload another tab during a Blitz run', async ({
+		page,
+		context
+	}) => {
+		await open(page);
+		await waitForController(page);
+		await page.getByRole('button', { name: 'Settings' }).click();
+		const build = page.getByText(/^Build /);
+		await expect(build).toBeVisible();
+		const before = /** @type {string} */ (await build.textContent()).replace('Build ', '');
+
+		const blitzTab = await context.newPage();
+		await open(blitzTab);
+		await waitForController(blitzTab);
+		await blitzTab.getByRole('button', { name: /Blitz/ }).click();
+		await waitForBoard(blitzTab);
+		let blitzReloaded = false;
+		blitzTab.on('load', () => (blitzReloaded = true));
+
+		const original = await readFile(WORKER, 'utf8');
+		const next = before.split('').reverse().join('');
+		try {
+			await writeFile(WORKER, original.replace(`"${before}"`, `"${next}"`));
+			await page.getByRole('button', { name: 'Check for updates' }).click();
+			await expect(page.getByRole('button', { name: 'Install update' })).toBeVisible();
+			const tabAReloaded = page.waitForEvent('load');
+			await page.getByRole('button', { name: 'Install update' }).click();
+			await tabAReloaded;
+			await page.getByRole('button', { name: 'Settings' }).click();
+			await expect(page.getByText(`Build ${next}`)).toBeVisible();
+
+			// Wait until the new worker controls Tab B, confirming controllerchange fired there.
+			await expect
+				.poll(() =>
+					blitzTab.evaluate(
+						() =>
+							new Promise((resolve) => {
+								const channel = new MessageChannel();
+								channel.port1.onmessage = ({ data }) => {
+									resolve(String(data));
+								};
+								navigator.serviceWorker.controller?.postMessage({ type: 'VERSION' }, [
+									channel.port2
+								]);
+							})
+					)
+				)
+				.toBe(next);
+			await expect(blitzTab.locator('[data-state="playing"]')).toBeVisible();
+			expect(blitzReloaded).toBe(false);
+
+			// Settings still shows the running build and offers Install update.
+			await blitzTab.getByRole('button', { name: 'Settings' }).click();
+			await expect(blitzTab.getByText(`Build ${before}`)).toBeVisible();
+			await expect(blitzTab.getByRole('button', { name: 'Install update' })).toBeVisible();
+			await blitzTab.getByRole('button', { name: 'Close' }).last().click();
+
+			// Leaving Blitz shows the update prompt, which reloads Tab B into the new build.
+			await blitzTab.getByRole('button', { name: 'Home' }).click();
+			await expect(blitzTab.getByText('A new version is ready')).toBeVisible();
+			const tabBReloaded = blitzTab.waitForEvent('load');
+			await blitzTab.getByRole('button', { name: 'Update', exact: true }).click();
+			await tabBReloaded;
+			await blitzTab.getByRole('button', { name: 'Settings' }).click();
+			await expect(blitzTab.getByText(`Build ${next}`)).toBeVisible();
+		} finally {
+			await writeFile(WORKER, original);
+			await blitzTab.close();
 		}
 	});
 });

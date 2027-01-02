@@ -4,7 +4,7 @@
 	import { updates } from '../state/updates.svelte.js';
 </script>
 
-{#if updates.waiting && !updates.dismissed}
+{#if updates.ready && !updates.dismissed}
 	<div class="update" role="status" transition:slide={{ duration: 300 }}>
 		<span class="message"><Sparkles size={18} /> A new version is ready</span>
 		<button class="later" onclick={() => (updates.dismissed = true)}>Later</button>
