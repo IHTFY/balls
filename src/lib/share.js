@@ -119,11 +119,13 @@ function copyWithTextarea(text) {
 	const el = document.createElement('textarea');
 	el.value = text;
 	el.readOnly = true;
-	el.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
+	el.style.cssText =
+		'position:fixed;top:0;left:0;opacity:0;font-size:16px;-webkit-user-select:text;user-select:text';
 	document.body.appendChild(el);
 	try {
 		el.focus({ preventScroll: true });
 		el.select();
+		el.setSelectionRange(0, text.length);
 		return exec.call(document, 'copy') ? 'copied' : 'failed';
 	} catch {
 		return 'failed';

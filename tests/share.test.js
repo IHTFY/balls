@@ -165,6 +165,7 @@ test('share falls back to textarea execCommand copy when navigator.clipboard is 
 		select() {
 			this.selected = true;
 		}
+		setSelectionRange() {}
 		remove() {
 			this.removed = true;
 		}
@@ -176,6 +177,8 @@ test('share falls back to textarea execCommand copy when navigator.clipboard is 
 	/** @type {string[]} */
 	const commands = [];
 	let copiedValue = '';
+	/** @type {boolean | Error} */
+	let execResult = true;
 
 	Object.defineProperty(globalThis, 'HTMLElement', { configurable: true, value: FakeElement });
 	Object.defineProperty(globalThis, 'matchMedia', {
@@ -194,8 +197,9 @@ test('share falls back to textarea execCommand copy when navigator.clipboard is 
 			createElement: () => new FakeElement(),
 			execCommand(/** @type {string} */ cmd) {
 				commands.push(cmd);
-				copiedValue = appended.at(-1)?.value ?? '';
-				return true;
+				if (execResult instanceof Error) throw execResult;
+				if (execResult) copiedValue = appended.at(-1)?.value ?? '';
+				return execResult;
 			}
 		}
 	});
@@ -215,6 +219,14 @@ test('share falls back to textarea execCommand copy when navigator.clipboard is 
 		assert.equal(await share('second result'), 'copied');
 		assert.equal(copiedValue, 'second result');
 		assert.equal(appended[1]?.removed, true);
+
+		execResult = false;
+		assert.equal(await share('refused result'), 'failed');
+		assert.equal(appended[2]?.removed, true);
+
+		execResult = new Error('boom');
+		assert.equal(await share('throwing result'), 'failed');
+		assert.equal(appended[3]?.removed, true);
 	} finally {
 		const restore = (
 			/** @type {string} */ key,
